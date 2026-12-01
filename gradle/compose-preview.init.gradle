@@ -34,18 +34,31 @@ gradle.projectsEvaluated {
                 def variant = requested ?: pickVariant(variants)
 
                 p.tasks.register('composePreviewInfo') {
-                    if (variant && variants.contains(variant)) {
+                    def variantFound = variant && variants.contains(variant)
+                    def projectPath = p.path
+                    def output = p.providers.gradleProperty('composePreviewOutput')
+                    def buildDirectoryProperty = p.layout.buildDirectory
+                    def namespace = p.extensions.findByName('android')?.namespace
+                    def dependencyFiles = null
+
+                    if (variantFound) {
                         def capitalized = variant[0].toUpperCase() + variant.substring(1)
                         dependsOn "${p.path}:process${capitalized}Resources"
                         if (p.tasks.names.contains("compile${capitalized}Kotlin")) {
                             dependsOn "${p.path}:compile${capitalized}Kotlin"
                         }
+
+                        def artifactType = Attribute.of('artifactType', String)
+                        dependencyFiles = p.configurations.getByName("${variant}RuntimeClasspath").incoming.artifactView { view ->
+                            view.attributes.attribute(artifactType, 'android-classes-jar')
+                            view.lenient(true)
+                        }.files
                     }
 
                     doLast {
                         def emit = { payload ->
                             def json = groovy.json.JsonOutput.toJson(payload)
-                            def destination = p.findProperty('composePreviewOutput')
+                            def destination = output.orNull
                             if (destination) {
                                 def file = new File(destination.toString())
                                 file.parentFile?.mkdirs()
@@ -57,9 +70,9 @@ gradle.projectsEvaluated {
                             }
                         }
 
-                        if (!variant || !variants.contains(variant)) {
+                        if (!variantFound) {
                             emit([
-                                project          : p.path,
+                                project          : projectPath,
                                 variant          : variant,
                                 availableVariants: variants,
                                 error            : "variant '${variant}' not found",
@@ -67,16 +80,10 @@ gradle.projectsEvaluated {
                             return
                         }
 
-                        def artifactType = Attribute.of('artifactType', String)
-                        def configuration = p.configurations.getByName("${variant}RuntimeClasspath")
-
-                        def dependencies = configuration.incoming.artifactView { view ->
-                            view.attributes.attribute(artifactType, 'android-classes-jar')
-                            view.lenient(true)
-                        }.files.files
+                        def dependencies = dependencyFiles.files
 
                         def capitalizedVariant = variant[0].toUpperCase() + variant.substring(1)
-                        def buildDirectory = p.layout.buildDirectory.get().asFile
+                        def buildDirectory = buildDirectoryProperty.get().asFile
 
                         // Where the compiled classes land depends on who compiled them:
                         // the Kotlin Gradle plugin, AGP 9's built-in Kotlin, or javac.
@@ -124,13 +131,11 @@ gradle.projectsEvaluated {
                             }
                         }
 
-                        def android = p.extensions.findByName('android')
-
                         emit([
-                            project          : p.path,
+                            project          : projectPath,
                             variant          : variant,
                             availableVariants: variants,
-                            namespace        : android?.namespace,
+                            namespace        : namespace,
                             classPath        : projectClasses + dependencies.collect { it.absolutePath },
                             projectClassPath : projectClasses,
                             resourceApkPath  : resourceApk,
