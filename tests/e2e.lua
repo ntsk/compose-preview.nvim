@@ -8,7 +8,12 @@
 local CASES = {
   { file = 'sample/app/src/main/java/com/example/sample/Greeting.kt', previews = 8 },
   { file = 'sample/app/src/main/java/com/example/sample/TaggedGreeting.kt', previews = 1 },
-  { file = 'sample/lib/src/main/java/com/example/lib/Tag.kt', previews = 3 },
+  { file = 'sample/lib/src/main/java/com/example/lib/Tag.kt', previews = 5 },
+  {
+    file = 'sample/app/src/main/java/com/example/sample/Multipreview.kt',
+    previews = 6,
+    params = { name = 'Wide', widthDp = '480' },
+  },
   { file = 'sample/flavored/src/main/java/com/example/flavored/EnvironmentBadge.kt', previews = 2 },
 }
 
@@ -96,6 +101,17 @@ local function run(case)
   for _, variant in ipairs(info.availableVariants) do
     if variant:find('Test') then
       die(('%s: %s was detected as a variant'):format(case.file, variant))
+    end
+  end
+
+  if case.params then
+    local settings_path = vim.fn.glob(vim.fs.joinpath(work, '*', 'settings.json'), false, true)[1]
+    local settings = vim.json.decode(table.concat(vim.fn.readfile(settings_path), '\n'))
+    local found = vim.iter(settings.screenshots):any(function(screenshot)
+      return vim.deep_equal(screenshot.previewParams, case.params)
+    end)
+    if not found then
+      die(('%s: no preview was rendered with %s'):format(case.file, vim.inspect(case.params)))
     end
   end
 
