@@ -131,6 +131,14 @@ function M.describe_variant_error(variant, available)
   return ('variant %s not found. available variants: %s'):format(tostring(variant), table.concat(available or {}, ', '))
 end
 
+function M.describe_info_error(info)
+  if vim.tbl_contains(info.availableVariants or {}, info.variant) then
+    return info.error
+  end
+
+  return M.describe_variant_error(info.variant, info.availableVariants)
+end
+
 function M.build_and_inspect(opts, on_done)
   local init_script = opts.init_script or M.init_script()
   if not init_script then
@@ -207,7 +215,7 @@ function M.build_and_inspect(opts, on_done)
     end
 
     if info.error then
-      return on_done(M.describe_variant_error(info.variant, info.availableVariants))
+      return on_done(M.describe_info_error(info))
     end
 
     on_done(nil, info)

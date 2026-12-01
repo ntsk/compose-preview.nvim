@@ -5,7 +5,12 @@
 -- It exists to catch the one failure the unit tests structurally cannot: a
 -- renderer and layoutlib pair that load fine but produce broken images.
 
-local EXPECTED_PREVIEWS = 8
+local CASES = {
+  { file = 'sample/app/src/main/java/com/example/sample/Greeting.kt', previews = 8 },
+  { file = 'sample/app/src/main/java/com/example/sample/TaggedGreeting.kt', previews = 1 },
+  { file = 'sample/lib/src/main/java/com/example/lib/Tag.kt', previews = 3 },
+  { file = 'sample/flavored/src/main/java/com/example/flavored/EnvironmentBadge.kt', previews = 2 },
+}
 
 local root = vim.fn.fnamemodify(vim.fn.resolve(debug.getinfo(1, 'S').source:sub(2)), ':p:h:h')
 local cache = vim.fs.joinpath(root, '.tests', 'cache')
@@ -29,8 +34,10 @@ local function die(message)
   os.exit(1)
 end
 
+local work = vim.fs.joinpath(cache, 'work')
+
 local function find_results()
-  local matches = vim.fn.glob(vim.fs.joinpath(cache, 'work', '*', 'results.json'), false, true)
+  local matches = vim.fn.glob(vim.fs.joinpath(work, '*', 'results.json'), false, true)
   return matches[1]
 end
 
@@ -49,56 +56,75 @@ end
 local preview = require('compose-preview')
 preview.setup({ cache_dir = cache, open_cmd = { 'true' } })
 
-vim.cmd.edit(vim.fs.joinpath(root, 'sample/app/src/main/java/com/example/sample/Greeting.kt'))
-preview.open()
+local function run(case)
+  -- Each module renders into its own work directory. Starting from an empty
+  -- one keeps a previous case's results from being mistaken for this one's.
+  vim.fn.delete(work, 'rf')
+  failure, done = nil, nil
 
-local finished = vim.wait(20 * 60 * 1000, function()
-  return failure ~= nil or done == true
-end, 200)
+  vim.cmd.edit(vim.fs.joinpath(root, case.file))
+  preview.open()
 
-if failure then
-  die(failure)
-end
+  local finished = vim.wait(20 * 60 * 1000, function()
+    return failure ~= nil or done == true
+  end, 200)
 
-if not finished then
-  die('timed out waiting for the render to finish')
-end
+  if failure then
+    die(('%s: %s'):format(case.file, failure))
+  end
 
-local results_path = find_results()
-if not results_path then
-  die('no results.json was produced')
-end
+  if not finished then
+    die(('%s: timed out waiting for the render to finish'):format(case.file))
+  end
 
-local results = require('compose-preview.results').parse(table.concat(vim.fn.readfile(results_path), '\n'))
-if not results then
-  die('results.json could not be parsed')
-end
+  local results_path = find_results()
+  if not results_path then
+    die(('%s: no results.json was produced'):format(case.file))
+  end
 
-if results.global_error then
-  die('the renderer reported a global error: ' .. results.global_error)
-end
+  local results = require('compose-preview.results').parse(table.concat(vim.fn.readfile(results_path), '\n'))
+  if not results then
+    die(('%s: results.json could not be parsed'):format(case.file))
+  end
 
-if #results.previews ~= EXPECTED_PREVIEWS then
-  die(('expected %d previews, got %d'):format(EXPECTED_PREVIEWS, #results.previews))
-end
+  if results.global_error then
+    die(('%s: the renderer reported a global error: %s'):format(case.file, results.global_error))
+  end
 
--- A renderer and layoutlib that disagree still exit zero, but every composable
--- is replaced by a grey placeholder and the classes that failed to load are
--- reported as an error alongside the image. `ok` is false in that case, which
--- is the check that makes this whole target worth running.
-for _, item in ipairs(results.previews) do
-  if not item.ok then
-    local detail = item.error and item.error.message or 'unknown'
-    local broken = item.error and item.error.missing_classes or {}
-    if #broken > 0 then
-      detail = detail .. ' (missing: ' .. table.concat(broken, ', ') .. ')'
+  local info_path = vim.fn.glob(vim.fs.joinpath(work, '*', 'gradle-info.json'), false, true)[1]
+  local info = vim.json.decode(table.concat(vim.fn.readfile(info_path), '\n'))
+  for _, variant in ipairs(info.availableVariants) do
+    if variant:find('Test') then
+      die(('%s: %s was detected as a variant'):format(case.file, variant))
     end
-    die(('%s failed: %s'):format(item.preview_id, detail))
   end
 
-  if not item.image_path then
-    die(item.preview_id .. ' produced no image')
+  if #results.previews ~= case.previews then
+    die(('%s: expected %d previews, got %d'):format(case.file, case.previews, #results.previews))
   end
+
+  -- A renderer and layoutlib that disagree still exit zero, but every composable
+  -- is replaced by a grey placeholder and the classes that failed to load are
+  -- reported as an error alongside the image. `ok` is false in that case, which
+  -- is the check that makes this whole target worth running.
+  for _, item in ipairs(results.previews) do
+    if not item.ok then
+      local detail = item.error and item.error.message or 'unknown'
+      local broken = item.error and item.error.missing_classes or {}
+      if #broken > 0 then
+        detail = detail .. ' (missing: ' .. table.concat(broken, ', ') .. ')'
+      end
+      die(('%s: %s failed: %s'):format(case.file, item.preview_id, detail))
+    end
+
+    if not item.image_path then
+      die(('%s: %s produced no image'):format(case.file, item.preview_id))
+    end
+  end
+
+  print(('e2e: %s: %d previews rendered cleanly'):format(case.file, #results.previews))
 end
 
-print(('e2e: %d previews rendered cleanly'):format(#results.previews))
+for _, case in ipairs(CASES) do
+  run(case)
+end

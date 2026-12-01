@@ -1,20 +1,19 @@
 import org.gradle.api.attributes.Attribute
+import org.gradle.util.GradleVersion
 
-def excludedVariantSuffixes = ['AndroidTest', 'UnitTest', 'ScreenshotTest', 'Test']
+def excludedVariantSuffixes = ['AndroidTest', 'UnitTest', 'ScreenshotTest', 'TestFixtures', 'Test']
+def infoTaskSuffix = ':composePreviewInfo'
 
-def detectVariants = { project ->
-    def names = project.tasks.names
+def detectVariants = { names ->
     def found = []
     names.each { name ->
-        def matcher = name =~ /^process(.+)Resources$/
+        def matcher = name =~ /^compile(.+?)(Kotlin|JavaWithJavac)$/
         if (matcher.matches()) {
             def capitalized = matcher.group(1)
             if (excludedVariantSuffixes.any { capitalized.endsWith(it) }) {
                 return
             }
-            if (names.contains("compile${capitalized}Kotlin") || names.contains("compile${capitalized}JavaWithJavac")) {
-                found << capitalized[0].toLowerCase() + capitalized.substring(1)
-            }
+            found << capitalized[0].toLowerCase() + capitalized.substring(1)
         }
     }
     return found.unique().sort()
@@ -25,124 +24,231 @@ def pickVariant = { variants ->
     return (debugVariants ?: variants).min { it.length() }
 }
 
-gradle.projectsEvaluated {
-    gradle.rootProject.allprojects { p ->
-        ['com.android.application', 'com.android.library'].each { pluginId ->
-            p.plugins.withId(pluginId) {
-                def variants = detectVariants(p)
-                def requested = p.findProperty('composePreviewVariant')?.toString()
-                def variant = requested ?: pickVariant(variants)
+def targetPaths = gradle.startParameter.taskNames
+    .findAll { it.endsWith(infoTaskSuffix) }
+    .collect { it.substring(0, it.length() - infoTaskSuffix.length()) ?: ':' }
 
-                p.tasks.register('composePreviewInfo') {
-                    def variantFound = variant && variants.contains(variant)
-                    def projectPath = p.path
-                    def output = p.providers.gradleProperty('composePreviewOutput')
-                    def buildDirectoryProperty = p.layout.buildDirectory
-                    def namespace = p.extensions.findByName('android')?.namespace
-                    def dependencyFiles = null
+def linkLibraryResources = { p ->
+    def android = p.extensions.getByName('android')
+    android.testOptions.unitTests.includeAndroidResources = true
+    def nothing = p.layout.buildDirectory.dir('compose-preview/empty').get().asFile
+    android.sourceSets.configureEach { sourceSet ->
+        if (sourceSet.name.startsWith('test')) {
+            sourceSet.res.setSrcDirs([nothing])
+            sourceSet.assets.setSrcDirs([nothing])
+        }
+    }
 
-                    if (variantFound) {
-                        def capitalized = variant[0].toUpperCase() + variant.substring(1)
-                        dependsOn "${p.path}:process${capitalized}Resources"
-                        if (p.tasks.names.contains("compile${capitalized}Kotlin")) {
-                            dependsOn "${p.path}:compile${capitalized}Kotlin"
-                        }
+    def components = p.extensions.getByName('androidComponents')
+    components.beforeVariants(components.selector().all()) { builder ->
+        def unitTest = builder.hasProperty('hostTests') ? builder.hostTests.get('UnitTest') : null
+        if (unitTest != null) {
+            unitTest.enable = true
+        } else {
+            builder.enableUnitTest = true
+        }
+    }
+}
 
-                        def artifactType = Attribute.of('artifactType', String)
-                        dependencyFiles = p.configurations.getByName("${variant}RuntimeClasspath").incoming.artifactView { view ->
-                            view.attributes.attribute(artifactType, 'android-classes-jar')
-                            view.lenient(true)
-                        }.files
+def registerInfoTask = { p, isLibrary ->
+    p.tasks.register('composePreviewInfo') {
+        def projectPath = p.path
+        def output = p.providers.gradleProperty('composePreviewOutput')
+        def requested = p.providers.gradleProperty('composePreviewVariant')
+        def buildDirectoryProperty = p.layout.buildDirectory
+        def namespaceProvider = p.provider { p.extensions.findByName('android')?.namespace }
+
+        def plan = p.provider {
+            def names = p.tasks.names
+            def variants = detectVariants(names)
+            def variant = requested.orNull ?: pickVariant(variants)
+            def found = variant != null && variants.contains(variant)
+            def tasks = []
+            def resourcesLinked = false
+
+            if (found) {
+                def capitalized = variant[0].toUpperCase() + variant.substring(1)
+                def resourceTask = isLibrary
+                    ? "package${capitalized}UnitTestForUnitTest".toString()
+                    : "process${capitalized}Resources".toString()
+                resourcesLinked = names.contains(resourceTask)
+                tasks = [
+                    resourceTask,
+                    "compile${capitalized}Kotlin".toString(),
+                    "compile${capitalized}JavaWithJavac".toString(),
+                ].findAll { names.contains(it) }
+            }
+
+            return [
+                variants       : variants,
+                variant        : variant,
+                found          : found,
+                resourcesLinked: resourcesLinked,
+                tasks          : tasks,
+            ]
+        }
+
+        def dependencyFiles = p.files(p.provider {
+            def current = plan.get()
+            if (!current.found) {
+                return []
+            }
+            def artifactType = Attribute.of('artifactType', String)
+            return p.configurations.getByName("${current.variant}RuntimeClasspath").incoming.artifactView { view ->
+                view.attributes.attribute(artifactType, 'android-classes-jar')
+                view.lenient(true)
+            }.files
+        })
+
+        dependsOn plan.map { it.tasks }
+        dependsOn dependencyFiles
+
+        doLast {
+            def current = plan.get()
+            def variants = current.variants
+            def variant = current.variant
+            def namespace = namespaceProvider.orNull
+
+            def emit = { payload ->
+                def json = groovy.json.JsonOutput.toJson(payload)
+                def destination = output.orNull
+                if (destination) {
+                    def file = new File(destination.toString())
+                    file.parentFile?.mkdirs()
+                    file.text = json
+                } else {
+                    println 'COMPOSE_PREVIEW_INFO_BEGIN'
+                    println json
+                    println 'COMPOSE_PREVIEW_INFO_END'
+                }
+            }
+
+            if (!current.found) {
+                emit([
+                    project          : projectPath,
+                    variant          : variant,
+                    availableVariants: variants,
+                    error            : "variant '${variant}' not found",
+                ])
+                return
+            }
+
+            if (!current.resourcesLinked) {
+                emit([
+                    project          : projectPath,
+                    variant          : variant,
+                    availableVariants: variants,
+                    error            : "cannot link the resources of ${projectPath} for variant '${variant}'",
+                ])
+                return
+            }
+
+            def dependencies = dependencyFiles.files
+
+            def capitalizedVariant = variant[0].toUpperCase() + variant.substring(1)
+            def buildDirectory = buildDirectoryProperty.get().asFile
+
+            // Where the compiled classes land depends on who compiled them:
+            // the Kotlin Gradle plugin, AGP 9's built-in Kotlin, or javac.
+            def projectClasses = []
+            [
+                "tmp/kotlin-classes/${variant}",
+                "intermediates/built_in_kotlinc/${variant}/compile${capitalizedVariant}Kotlin/classes",
+            ].each { relative ->
+                def dir = new File(buildDirectory, relative)
+                if (dir.isDirectory()) {
+                    projectClasses << dir.absolutePath
+                }
+            }
+
+            def javaClasses = [
+                "intermediates/javac/${variant}/compile${capitalizedVariant}JavaWithJavac/classes",
+                "intermediates/javac/${variant}/classes",
+            ].collect { new File(buildDirectory, it) }.find { it.isDirectory() }
+            if (javaClasses != null) {
+                projectClasses << javaClasses.absolutePath
+            }
+
+            def unitTest = "${variant}UnitTest"
+            def unitTestLink = "process${capitalizedVariant}UnitTestResources"
+
+            def rClassJar = null
+            if (isLibrary) {
+                rClassJar = [
+                    "intermediates/compile_and_runtime_r_class_jar/${unitTest}/${unitTestLink}/R.jar",
+                    "intermediates/compile_and_runtime_not_namespaced_r_class_jar/${unitTest}/${unitTestLink}/R.jar",
+                    "intermediates/compile_and_runtime_r_class_jar/${unitTest}/R.jar",
+                    "intermediates/compile_and_runtime_not_namespaced_r_class_jar/${unitTest}/R.jar",
+                ].collect { new File(buildDirectory, it) }.find { it.isFile() }?.absolutePath
+            } else {
+                [
+                    "intermediates/compile_and_runtime_r_class_jar/${variant}",
+                    "intermediates/compile_and_runtime_not_namespaced_r_class_jar/${variant}",
+                    "intermediates/compile_r_class_jar/${variant}",
+                ].each { relative ->
+                    if (rClassJar != null) {
+                        return
                     }
-
-                    doLast {
-                        def emit = { payload ->
-                            def json = groovy.json.JsonOutput.toJson(payload)
-                            def destination = output.orNull
-                            if (destination) {
-                                def file = new File(destination.toString())
-                                file.parentFile?.mkdirs()
-                                file.text = json
-                            } else {
-                                println 'COMPOSE_PREVIEW_INFO_BEGIN'
-                                println json
-                                println 'COMPOSE_PREVIEW_INFO_END'
+                    def dir = new File(buildDirectory, relative)
+                    if (dir.isDirectory()) {
+                        dir.eachFileRecurse { f ->
+                            if (rClassJar == null && f.name == 'R.jar') {
+                                rClassJar = f.absolutePath
                             }
                         }
-
-                        if (!variantFound) {
-                            emit([
-                                project          : projectPath,
-                                variant          : variant,
-                                availableVariants: variants,
-                                error            : "variant '${variant}' not found",
-                            ])
-                            return
-                        }
-
-                        def dependencies = dependencyFiles.files
-
-                        def capitalizedVariant = variant[0].toUpperCase() + variant.substring(1)
-                        def buildDirectory = buildDirectoryProperty.get().asFile
-
-                        // Where the compiled classes land depends on who compiled them:
-                        // the Kotlin Gradle plugin, AGP 9's built-in Kotlin, or javac.
-                        def projectClasses = []
-                        [
-                            "tmp/kotlin-classes/${variant}",
-                            "intermediates/built_in_kotlinc/${variant}/compile${capitalizedVariant}Kotlin/classes",
-                            "intermediates/javac/${variant}/classes",
-                        ].each { relative ->
-                            def dir = new File(buildDirectory, relative)
-                            if (dir.isDirectory()) {
-                                projectClasses << dir.absolutePath
-                            }
-                        }
-
-                        def rClassJar = null
-                        [
-                            "intermediates/compile_and_runtime_r_class_jar/${variant}",
-                            "intermediates/compile_and_runtime_not_namespaced_r_class_jar/${variant}",
-                            "intermediates/compile_r_class_jar/${variant}",
-                        ].each { relative ->
-                            if (rClassJar != null) {
-                                return
-                            }
-                            def dir = new File(buildDirectory, relative)
-                            if (dir.isDirectory()) {
-                                dir.eachFileRecurse { f ->
-                                    if (rClassJar == null && f.name == 'R.jar') {
-                                        rClassJar = f.absolutePath
-                                    }
-                                }
-                            }
-                        }
-                        if (rClassJar != null) {
-                            projectClasses << rClassJar
-                        }
-
-                        def resourceApk = null
-                        def apkDir = new File(buildDirectory, "intermediates/linked_resources_binary_format/${variant}")
-                        if (apkDir.isDirectory()) {
-                            apkDir.eachFileRecurse { f ->
-                                if (f.name.endsWith('.ap_')) {
-                                    resourceApk = f.absolutePath
-                                }
-                            }
-                        }
-
-                        emit([
-                            project          : projectPath,
-                            variant          : variant,
-                            availableVariants: variants,
-                            namespace        : namespace,
-                            classPath        : projectClasses + dependencies.collect { it.absolutePath },
-                            projectClassPath : projectClasses,
-                            resourceApkPath  : resourceApk,
-                        ])
                     }
                 }
             }
+            if (rClassJar != null) {
+                projectClasses << rClassJar
+            }
+
+            def resourceApk = null
+            (isLibrary ? [
+                "intermediates/apk_for_local_test/${unitTest}",
+            ] : [
+                "intermediates/linked_resources_binary_format/${variant}",
+                "intermediates/processed_res/${variant}",
+            ]).each { relative ->
+                if (resourceApk != null) {
+                    return
+                }
+                def dir = new File(buildDirectory, relative)
+                if (dir.isDirectory()) {
+                    dir.eachFileRecurse { f ->
+                        if (f.name.endsWith('.ap_')) {
+                            resourceApk = f.absolutePath
+                        }
+                    }
+                }
+            }
+
+            emit([
+                project          : projectPath,
+                variant          : variant,
+                availableVariants: variants,
+                namespace        : namespace,
+                classPath        : projectClasses + dependencies.collect { it.absolutePath },
+                projectClassPath : projectClasses,
+                resourceApkPath  : resourceApk,
+            ])
         }
     }
+}
+
+def configureProject = { p ->
+    def isLibrary = p.plugins.hasPlugin('com.android.library')
+    if (!isLibrary && !p.plugins.hasPlugin('com.android.application')) {
+        return
+    }
+    if (isLibrary && targetPaths.contains(p.path)) {
+        linkLibraryResources(p)
+    }
+    registerInfoTask(p, isLibrary)
+}
+
+if (GradleVersion.current() >= GradleVersion.version('8.8')) {
+    gradle.lifecycle.afterProject(configureProject)
+} else {
+    gradle.afterProject(configureProject)
 }

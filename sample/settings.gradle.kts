@@ -16,3 +16,5 @@ dependencyResolutionManagement {
 rootProject.name = "compose-preview-sample"
 
 include(":app")
+include(":lib")
+include(":flavored")
