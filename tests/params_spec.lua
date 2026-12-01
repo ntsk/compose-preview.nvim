@@ -105,4 +105,20 @@ describe('params.normalize', function()
 
     assert.are.same({}, dropped)
   end)
+
+  it('encodes as a JSON object when there are no attributes', function()
+    assert.are.equal('{}', vim.json.encode((params.normalize({}))))
+  end)
+
+  it('encodes as a JSON object when given nil', function()
+    assert.are.equal('{}', vim.json.encode((params.normalize(nil))))
+  end)
+
+  it('encodes as a JSON object when every attribute is dropped', function()
+    assert.are.equal('{}', vim.json.encode((params.normalize({ uiMode = 'MyConstants.NIGHT' }))))
+  end)
+
+  it('still encodes resolved attributes as a JSON object', function()
+    assert.are.equal('{"name":"Dark"}', vim.json.encode((params.normalize({ name = 'Dark' }))))
+  end)
 end)

@@ -110,6 +110,13 @@ describe('settings.build', function()
     assert.are.same({}, dropped)
   end)
 
+  it('encodes previewParams as a JSON object for a bare @Preview', function()
+    local encoded = vim.json.encode(settings.build(opts({ preview('com.example.app.FooKt.Greeting') })))
+
+    assert.is_truthy(encoded:find('"previewParams":{}', 1, true))
+    assert.is_nil(encoded:find('"previewParams":[]', 1, true))
+  end)
+
   it('encodes classPath as a JSON array', function()
     local encoded = vim.json.encode(settings.build(opts({ preview('com.example.app.FooKt.Greeting') })))
 
