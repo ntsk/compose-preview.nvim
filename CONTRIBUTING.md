@@ -66,9 +66,14 @@ one file from each of them:
   dependency module have to be built, and a Java class from its own module
 - `lib/.../Tag.kt` is a preview inside a library module. `lib/src/test/res`
   redefines the string it reads with one that would crash the preview, which
-  checks that test resources are kept out
+  checks that test resources are kept out. The module has test fixtures, which
+  must not show up as a variant
 - `flavored/.../EnvironmentBadge.kt` is a library with product flavors that
-  turns its unit tests and instrumented tests off
+  turns its unit tests and instrumented tests off. Its string only exists in
+  the flavors, so losing a flavor's resources breaks the build
+
+`app` calls `tasks.whenTaskAdded`, which creates every task as soon as it is
+registered. The init script must not look at the task list at that point.
 
 The sample builds with the configuration cache and isolated projects turned on,
 because the init script has to work under both.
@@ -81,9 +86,13 @@ recurring source of bugs. Only the first of those three is covered here, so take
 care when touching that lookup.
 
 For a library module the R classes and the resource APK come from its unit test
-component, and that lookup names the task directory exactly. The same directory
-also collects the output of an ordinary unit test run, which holds a different R
-jar.
+component. The R jar is looked up by its exact path rather than by searching,
+because the same directory also collects the output of an ordinary unit test
+run, which holds a different R jar.
+
+`make e2e` cannot cover older Android Gradle Plugin versions. When you touch
+these lookups, render a project on an older one by hand; 7.4, 8.5 and 8.13 each
+lay their output out differently.
 
 ## Style
 
