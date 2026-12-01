@@ -70,6 +70,9 @@ one file from each of them:
 - `flavored/.../EnvironmentBadge.kt` is a library with product flavors that
   turns its unit tests and instrumented tests off
 
+The sample builds with the configuration cache and isolated projects turned on,
+because the init script has to work under both.
+
 `sample/` tracks the current Android Gradle Plugin, which means the code paths
 for older ones are not exercised by CI. `gradle/compose-preview.init.gradle`
 looks for the generated R classes in three places because the directory moved
