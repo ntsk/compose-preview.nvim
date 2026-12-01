@@ -58,6 +58,13 @@ describe('discovery.parse', function()
     assert.are.same({}, discovery.parse('[]'))
   end)
 
+  it('returns nil and an error when an entry has no method', function()
+    local discovered, err = discovery.parse('[{"previews": [{}]}]')
+
+    assert.is_nil(discovered)
+    assert.is_string(err)
+  end)
+
   it('returns nil and an error when the JSON is broken', function()
     local discovered, err = discovery.parse('[ broken')
 

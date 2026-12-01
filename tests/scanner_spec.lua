@@ -500,6 +500,30 @@ fun Greeting() {
     assert.are.same({ 'WearPreviewDevices' }, inspection.unresolved[1].annotations)
   end)
 
+  it('reports an annotation named like a preview even when it looks like a marker', function()
+    local src = [[
+@ExperimentalThemePreviews
+@Composable
+fun Greeting() {
+}
+]]
+    local inspection = scanner.inspect(src, 'Foo.kt')
+
+    assert.are.same({ 'ExperimentalThemePreviews' }, inspection.unresolved[1].annotations)
+  end)
+
+  it('names an annotation with type arguments after the annotation, not the argument', function()
+    local src = [[
+@Destination<RootGraph>(start = true)
+@Composable
+fun Greeting() {
+}
+]]
+    local inspection = scanner.inspect(src, 'Foo.kt')
+
+    assert.are.same({ 'Destination' }, inspection.unresolved[1].annotations)
+  end)
+
   it('ignores unknown annotations on functions that are not composable', function()
     local src = [[
 @ThemePreviews
