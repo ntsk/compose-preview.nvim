@@ -447,6 +447,59 @@ fun Greeting() {
     assert.are.same({}, inspection.unresolved)
   end)
 
+  it('ignores an opt-in marker that is only recognisable by its prefix', function()
+    local src = [[
+@ExperimentalLayout
+@Composable
+fun Greeting() {
+}
+]]
+    local inspection = scanner.inspect(src, 'Foo.kt')
+
+    assert.are.same({}, inspection.unresolved)
+  end)
+
+  it('ignores annotations imported from packages that hold no previews', function()
+    local src = [[
+package com.example
+
+import androidx.annotation.RestrictTo
+import androidx.compose.runtime.SomethingNew
+import androidx.compose.ui.UiComposable
+import androidx.glance.GlanceComposable
+import kotlinx.coroutines.FlowPreview
+
+@RestrictTo(RestrictTo.Scope.LIBRARY)
+@SomethingNew
+@UiComposable
+@GlanceComposable
+@FlowPreview
+@SuppressWarnings("unused")
+@Composable
+fun Greeting() {
+}
+]]
+    local inspection = scanner.inspect(src, 'Foo.kt')
+
+    assert.are.same({}, inspection.unresolved)
+  end)
+
+  it('still reports multipreviews that androidx ships outside the built-in four', function()
+    local src = [[
+package com.example
+
+import androidx.wear.tooling.preview.devices.WearPreviewDevices
+
+@WearPreviewDevices
+@Composable
+fun Greeting() {
+}
+]]
+    local inspection = scanner.inspect(src, 'Foo.kt')
+
+    assert.are.same({ 'WearPreviewDevices' }, inspection.unresolved[1].annotations)
+  end)
+
   it('ignores unknown annotations on functions that are not composable', function()
     local src = [[
 @ThemePreviews

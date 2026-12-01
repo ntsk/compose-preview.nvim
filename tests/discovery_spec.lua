@@ -167,6 +167,44 @@ describe('discovery.merge', function()
     assert.are.same({ 'A', 'B1', 'B2', 'C' }, names)
   end)
 
+  it('keeps the previews read from source when fewer were discovered', function()
+    local inspection = {
+      previews = { source_preview('Twice', 4), source_preview('Twice', 4) },
+      unresolved = { unresolved('Twice', 4, { 'Marker' }) },
+    }
+
+    local previews = discovery.merge(inspection, { ['com.example.FooKt.Twice'] = { {} } })
+
+    assert.are.equal(2, #previews)
+  end)
+
+  it('prefers what was discovered when it found as many previews as the source', function()
+    local inspection = {
+      previews = { source_preview('Sized', 4, { name = 'Sized' }) },
+      unresolved = { unresolved('Sized', 4, { 'Marker' }) },
+    }
+
+    local previews = discovery.merge(inspection, {
+      ['com.example.FooKt.Sized'] = { { name = 'Sized', widthDp = '480' } },
+    })
+
+    assert.are.same({ name = 'Sized', widthDp = '480' }, previews[1].params)
+  end)
+
+  it('leaves overloads alone, since a method name cannot tell them apart', function()
+    local inspection = {
+      previews = { source_preview('Card', 5, { name = 'Plain' }) },
+      unresolved = { unresolved('Card', 20, { 'ThemePreviews' }, { { provider = 'com.example.P' } }) },
+    }
+
+    local previews, unused = discovery.merge(inspection, {
+      ['com.example.FooKt.Card'] = { { name = 'Light' }, { name = 'Dark' } },
+    })
+
+    assert.are.same(inspection.previews, previews)
+    assert.are.same({}, unused)
+  end)
+
   it('reports each annotation that turned out not to be a preview once, sorted', function()
     local inspection = {
       previews = {},
@@ -191,5 +229,86 @@ describe('discovery.describe_missing', function()
     assert.is_truthy(message:find('no @Preview found in this file', 1, true))
     assert.is_truthy(message:find('@Alpha', 1, true))
     assert.is_truthy(message:find('@Zeta', 1, true))
+  end)
+end)
+
+describe('discovery.run', function()
+  local function tmpdir()
+    local dir = vim.fn.tempname()
+    vim.fn.mkdir(dir, 'p')
+    return dir
+  end
+
+  local function fake_java(dir, script)
+    local path = dir .. '/java'
+    vim.fn.writefile(vim.split('#!/bin/sh\n' .. script, '\n'), path)
+    vim.fn.setfperm(path, 'rwxr-xr-x')
+    return path
+  end
+
+  local function run(opts)
+    local done, err, discovered
+    discovery.run(opts, function(run_err, result)
+      done, err, discovered = true, run_err, result
+    end)
+    vim.wait(5000, function()
+      return done
+    end, 10)
+    return err, discovered
+  end
+
+  local function opts(dir, java)
+    return {
+      java = java,
+      classpath = '/cache/renderer.jar',
+      source = dir .. '/PreviewFinder.java',
+      request = { classDirectories = { '/work/classes' }, jars = {} },
+      request_path = dir .. '/work/discovery-request.json',
+      output_path = dir .. '/work/discovery.json',
+    }
+  end
+
+  it('hands the request to the finder and returns what it wrote', function()
+    local dir = tmpdir()
+    local java = fake_java(
+      dir,
+      [[cp "$4" "$4.seen"; printf '[{"methodFqn":"a.FooKt.Bar","previews":[{"name":"Light"}]}]' > "$5"]]
+    )
+
+    local err, discovered = run(opts(dir, java))
+
+    assert.is_nil(err)
+    assert.are.same({ { name = 'Light' } }, discovered['a.FooKt.Bar'])
+    local request = vim.json.decode(table.concat(vim.fn.readfile(dir .. '/work/discovery-request.json.seen'), '\n'))
+    assert.are.same({ '/work/classes' }, request.classDirectories)
+  end)
+
+  it('fails when the finder exits with an error', function()
+    local dir = tmpdir()
+
+    local err, discovered = run(opts(dir, fake_java(dir, 'exit 3')))
+
+    assert.is_truthy(err:find('exit 3', 1, true))
+    assert.is_nil(discovered)
+  end)
+
+  it('does not accept output left behind by an earlier run', function()
+    local dir = tmpdir()
+    vim.fn.mkdir(dir .. '/work', 'p')
+    vim.fn.writefile({ '[{"methodFqn":"a.FooKt.Stale","previews":[{}]}]' }, dir .. '/work/discovery.json')
+
+    local err, discovered = run(opts(dir, fake_java(dir, 'exit 0')))
+
+    assert.is_string(err)
+    assert.is_nil(discovered)
+  end)
+
+  it('fails with a message instead of raising when there is no java', function()
+    local dir = tmpdir()
+
+    local err, discovered = run(opts(dir, nil))
+
+    assert.is_truthy(err:find('Java', 1, true))
+    assert.is_nil(discovered)
   end)
 end)
