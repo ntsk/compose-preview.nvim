@@ -142,6 +142,7 @@ gradle.projectsEvaluated {
                             "tmp/kotlin-classes/${variant}",
                             "intermediates/built_in_kotlinc/${variant}/compile${capitalizedVariant}Kotlin/classes",
                             "intermediates/javac/${variant}/classes",
+                            "intermediates/javac/${variant}/compile${capitalizedVariant}JavaWithJavac/classes",
                         ].each { relative ->
                             def dir = new File(buildDirectory, relative)
                             if (dir.isDirectory()) {
