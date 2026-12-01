@@ -147,6 +147,34 @@ describe('gradle.describe_variant_error', function()
   end)
 end)
 
+describe('gradle.describe_info_error', function()
+  it('lists the candidates when the variant does not exist', function()
+    local message = gradle.describe_info_error({
+      variant = 'debug',
+      availableVariants = { 'devDebug', 'productionDebug' },
+      error = "variant 'debug' not found",
+    })
+
+    assert.are.equal(gradle.describe_variant_error('debug', { 'devDebug', 'productionDebug' }), message)
+  end)
+
+  it('lists the candidates when no variant could be picked', function()
+    local message = gradle.describe_info_error({ availableVariants = {}, error = "variant 'null' not found" })
+
+    assert.are.equal(gradle.describe_variant_error(nil, {}), message)
+  end)
+
+  it('passes on the reason when the variant exists', function()
+    local message = gradle.describe_info_error({
+      variant = 'debug',
+      availableVariants = { 'debug', 'release' },
+      error = "cannot link the resources of library :lib for variant 'debug'",
+    })
+
+    assert.are.equal("cannot link the resources of library :lib for variant 'debug'", message)
+  end)
+end)
+
 describe('gradle.find_project_root', function()
   it('returns the nearest ancestor holding gradlew', function()
     local root = tmpdir()
