@@ -168,10 +168,10 @@ describe('gradle.describe_info_error', function()
     local message = gradle.describe_info_error({
       variant = 'debug',
       availableVariants = { 'debug', 'release' },
-      error = "cannot link the resources of library :lib for variant 'debug'",
+      error = "cannot link the resources of :lib for variant 'debug'",
     })
 
-    assert.are.equal("cannot link the resources of library :lib for variant 'debug'", message)
+    assert.are.equal("cannot link the resources of :lib for variant 'debug'", message)
   end)
 end)
 

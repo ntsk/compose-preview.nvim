@@ -91,6 +91,14 @@ local function run(case)
     die(('%s: the renderer reported a global error: %s'):format(case.file, results.global_error))
   end
 
+  local info_path = vim.fn.glob(vim.fs.joinpath(work, '*', 'gradle-info.json'), false, true)[1]
+  local info = vim.json.decode(table.concat(vim.fn.readfile(info_path), '\n'))
+  for _, variant in ipairs(info.availableVariants) do
+    if variant:find('Test') then
+      die(('%s: %s was detected as a variant'):format(case.file, variant))
+    end
+  end
+
   if #results.previews ~= case.previews then
     die(('%s: expected %d previews, got %d'):format(case.file, case.previews, #results.previews))
   end
