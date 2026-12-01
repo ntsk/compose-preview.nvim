@@ -5,7 +5,7 @@
 -- It exists to catch the one failure the unit tests structurally cannot: a
 -- renderer and layoutlib pair that load fine but produce broken images.
 
-local EXPECTED_PREVIEWS = 7
+local EXPECTED_PREVIEWS = 8
 
 local root = vim.fn.fnamemodify(vim.fn.resolve(debug.getinfo(1, 'S').source:sub(2)), ':p:h:h')
 local cache = vim.fs.joinpath(root, '.tests', 'cache')

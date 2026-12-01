@@ -141,3 +141,13 @@ fun GreetingNamesPreview(@PreviewParameter(NameProvider::class) name: String) {
         }
     }
 }
+
+@Preview
+@Composable
+fun GreetingBarePreview() {
+    SampleTheme {
+        Surface(color = MaterialTheme.colorScheme.background) {
+            Greeting(name = "Bare", modifier = Modifier.padding(16.dp))
+        }
+    }
+}
