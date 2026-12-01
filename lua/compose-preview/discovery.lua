@@ -34,6 +34,9 @@ function M.parse(raw)
 
   local discovered = {}
   for _, method in ipairs(decoded) do
+    if type(method) ~= 'table' or type(method.methodFqn) ~= 'string' then
+      return nil, 'the discovered previews could not be parsed'
+    end
     discovered[method.methodFqn] = method.previews or {}
   end
 

@@ -34,7 +34,9 @@ local function last_type_identifier(node, source)
       found = text(current, source)
     end
     for descendant in current:iter_children() do
-      walk(descendant)
+      if descendant:type() ~= 'type_arguments' then
+        walk(descendant)
+      end
     end
   end
 
@@ -150,10 +152,11 @@ local function imported_from_elsewhere(fqn)
 end
 
 local function may_be_a_preview(name, imports)
-  return not NEVER_PREVIEWS[name]
-    and not name:match('^Experimental')
-    and not name:match('Api$')
-    and not imported_from_elsewhere(imports[name])
+  if NEVER_PREVIEWS[name] or imported_from_elsewhere(imports[name]) then
+    return false
+  end
+
+  return name:find('Preview', 1, true) ~= nil or not (name:match('^Experimental') or name:match('Api$'))
 end
 
 local function preview_annotations(declaration, source, imports)
