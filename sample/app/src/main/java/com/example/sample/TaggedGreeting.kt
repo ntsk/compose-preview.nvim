@@ -17,7 +17,7 @@ fun TaggedGreetingPreview() {
         Surface(color = MaterialTheme.colorScheme.background) {
             Column(modifier = Modifier.padding(16.dp)) {
                 Tag(text = "library")
-                Greeting(name = "Module")
+                Greeting(name = Names.capitalize("module"))
             }
         }
     }

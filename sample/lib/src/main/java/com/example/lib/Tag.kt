@@ -20,7 +20,7 @@ fun Tag(text: String, modifier: Modifier = Modifier) {
         color = MaterialTheme.colorScheme.secondaryContainer,
     ) {
         Text(
-            text = stringResource(R.string.tag_prefix) + text,
+            text = stringResource(R.string.tag_prefix) + TagText.normalize(text),
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
             style = MaterialTheme.typography.labelLarge,
             color = MaterialTheme.colorScheme.onSecondaryContainer,
