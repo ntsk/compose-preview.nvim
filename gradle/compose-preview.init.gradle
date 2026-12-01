@@ -53,6 +53,7 @@ gradle.projectsEvaluated {
                             view.attributes.attribute(artifactType, 'android-classes-jar')
                             view.lenient(true)
                         }.files
+                        dependsOn dependencyFiles
                     }
 
                     doLast {
