@@ -433,6 +433,20 @@ fun Greeting() {
     assert.are.same({}, inspection.unresolved)
   end)
 
+  it('ignores opt-in markers', function()
+    local src = [[
+@ExperimentalMaterial3Api
+@ExperimentalFoundationApi
+@InternalComposeApi
+@Composable
+fun Greeting() {
+}
+]]
+    local inspection = scanner.inspect(src, 'Foo.kt')
+
+    assert.are.same({}, inspection.unresolved)
+  end)
+
   it('ignores unknown annotations on functions that are not composable', function()
     local src = [[
 @ThemePreviews

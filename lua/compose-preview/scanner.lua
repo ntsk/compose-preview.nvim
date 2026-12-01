@@ -91,21 +91,67 @@ local function annotation_parts(annotation, source)
   return name and last_type_identifier(name, source), child(invocation, 'value_arguments')
 end
 
+local NEVER_PREVIEWS = {
+  CheckResult = true,
+  ComposableInferredTarget = true,
+  ComposableOpenTarget = true,
+  ComposableTarget = true,
+  Deprecated = true,
+  DisallowComposableCalls = true,
+  ExplicitGroupsComposable = true,
+  Immutable = true,
+  JvmName = true,
+  JvmOverloads = true,
+  JvmStatic = true,
+  JvmSynthetic = true,
+  Keep = true,
+  MainThread = true,
+  NonRestartableComposable = true,
+  NonSkippableComposable = true,
+  OptIn = true,
+  ReadOnlyComposable = true,
+  RequiresApi = true,
+  RequiresPermission = true,
+  Stable = true,
+  Suppress = true,
+  SuppressLint = true,
+  Synchronized = true,
+  TargetApi = true,
+  Throws = true,
+  UiThread = true,
+  VisibleForTesting = true,
+  WorkerThread = true,
+}
+
+local function may_be_a_preview(name)
+  return not NEVER_PREVIEWS[name] and not name:match('^Experimental') and not name:match('Api$')
+end
+
+--- Returns the previews the annotations on `declaration` resolve to, and the
+--- names of the annotations that could be multipreviews declared elsewhere.
 local function preview_annotations(declaration, source)
   local found = {}
+  local unknown = {}
+  local composable = false
 
   for modifiers in children(declaration, 'modifiers') do
     for annotation in children(modifiers, 'annotation') do
       local name, value_arguments = annotation_parts(annotation, source)
+      local expanded = name and multipreview.expand(name)
+
       if name == 'Preview' then
         table.insert(found, parse_arguments(value_arguments, source))
-      else
-        vim.list_extend(found, multipreview.expand(name) or {})
+      elseif name == 'Composable' then
+        composable = true
+      elseif expanded then
+        vim.list_extend(found, expanded)
+      elseif name and may_be_a_preview(name) then
+        table.insert(unknown, name)
       end
     end
   end
 
-  return found
+  return found, composable and unknown or {}
 end
 
 local function function_name_node(declaration)
@@ -222,7 +268,7 @@ local function file_class_name(filename)
   return stem:sub(1, 1):upper() .. stem:sub(2) .. 'Kt'
 end
 
-function M.scan(source, filename, language)
+function M.inspect(source, filename, language)
   language = language or 'kotlin'
 
   local ok, parser = pcall(vim.treesitter.get_string_parser, source, language)
@@ -238,26 +284,49 @@ function M.scan(source, filename, language)
   local context = { package = prefix, imports = imports(root, source) }
 
   local previews = {}
+  local unresolved = {}
 
   for declaration in children(root, 'function_declaration') do
     local name_node = function_name_node(declaration)
     if name_node then
       local name = text(name_node, source)
+      local method_fqn = qualifier .. '.' .. name
+      local line = name_node:start() + 1
       local parameters = method_params(declaration, source, context)
+      local found, unknown = preview_annotations(declaration, source)
 
-      for _, params in ipairs(preview_annotations(declaration, source)) do
+      for _, params in ipairs(found) do
         table.insert(previews, {
           name = name,
-          method_fqn = qualifier .. '.' .. name,
-          line = name_node:start() + 1,
+          method_fqn = method_fqn,
+          line = line,
           params = params,
+          method_params = parameters,
+        })
+      end
+
+      if #unknown > 0 then
+        table.insert(unresolved, {
+          name = name,
+          method_fqn = method_fqn,
+          line = line,
+          annotations = unknown,
           method_params = parameters,
         })
       end
     end
   end
 
-  return previews
+  return { previews = previews, unresolved = unresolved }
+end
+
+function M.scan(source, filename, language)
+  local inspection, err = M.inspect(source, filename, language)
+  if not inspection then
+    return nil, err
+  end
+
+  return inspection.previews
 end
 
 return M
