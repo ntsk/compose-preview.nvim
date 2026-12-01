@@ -1,6 +1,7 @@
 import org.gradle.api.attributes.Attribute
 
 def excludedVariantSuffixes = ['AndroidTest', 'UnitTest', 'ScreenshotTest', 'Test']
+def infoTaskSuffix = ':composePreviewInfo'
 
 def detectVariants = { project ->
     def found = []
@@ -22,10 +23,30 @@ def pickVariant = { variants ->
     return (debugVariants ?: variants).min { it.length() }
 }
 
+def targetPaths = gradle.startParameter.taskNames
+    .findAll { it.endsWith(infoTaskSuffix) }
+    .collect { it.substring(0, it.length() - infoTaskSuffix.length()) ?: ':' }
+
+gradle.afterProject { p ->
+    if (!targetPaths.contains(p.path) || !p.plugins.hasPlugin('com.android.library')) {
+        return
+    }
+
+    def android = p.extensions.getByName('android')
+    android.testOptions.unitTests.includeAndroidResources = true
+    android.sourceSets.configureEach { sourceSet ->
+        if (sourceSet.name.startsWith('test')) {
+            sourceSet.res.setSrcDirs([])
+            sourceSet.assets.setSrcDirs([])
+        }
+    }
+}
+
 gradle.projectsEvaluated {
     gradle.rootProject.allprojects { p ->
         ['com.android.application', 'com.android.library'].each { pluginId ->
             p.plugins.withId(pluginId) {
+                def isLibrary = pluginId == 'com.android.library'
                 def variants = detectVariants(p)
                 def requested = p.findProperty('composePreviewVariant')?.toString()
                 def variant = requested ?: pickVariant(variants)
@@ -37,11 +58,17 @@ gradle.projectsEvaluated {
                     def buildDirectoryProperty = p.layout.buildDirectory
                     def namespace = p.extensions.findByName('android')?.namespace
                     def dependencyFiles = null
+                    def resourcesLinked = false
 
                     if (variantFound) {
                         def capitalized = variant[0].toUpperCase() + variant.substring(1)
+                        def resourceTask = isLibrary
+                            ? "package${capitalized}UnitTestForUnitTest"
+                            : "process${capitalized}Resources"
+                        resourcesLinked = p.tasks.names.contains(resourceTask)
+
                         [
-                            "process${capitalized}Resources",
+                            resourceTask,
                             "compile${capitalized}Kotlin",
                             "compile${capitalized}JavaWithJavac",
                         ].each { name ->
@@ -83,6 +110,16 @@ gradle.projectsEvaluated {
                             return
                         }
 
+                        if (!resourcesLinked) {
+                            emit([
+                                project          : projectPath,
+                                variant          : variant,
+                                availableVariants: variants,
+                                error            : "cannot link the resources of ${projectPath} for variant '${variant}'",
+                            ])
+                            return
+                        }
+
                         def dependencies = dependencyFiles.files
 
                         def capitalizedVariant = variant[0].toUpperCase() + variant.substring(1)
@@ -102,12 +139,18 @@ gradle.projectsEvaluated {
                             }
                         }
 
+                        def unitTest = "${variant}UnitTest"
+                        def unitTestLink = "process${capitalizedVariant}UnitTestResources"
+
                         def rClassJar = null
-                        [
+                        (isLibrary ? [
+                            "intermediates/compile_and_runtime_r_class_jar/${unitTest}/${unitTestLink}",
+                            "intermediates/compile_and_runtime_not_namespaced_r_class_jar/${unitTest}/${unitTestLink}",
+                        ] : [
                             "intermediates/compile_and_runtime_r_class_jar/${variant}",
                             "intermediates/compile_and_runtime_not_namespaced_r_class_jar/${variant}",
                             "intermediates/compile_r_class_jar/${variant}",
-                        ].each { relative ->
+                        ]).each { relative ->
                             if (rClassJar != null) {
                                 return
                             }
@@ -125,7 +168,9 @@ gradle.projectsEvaluated {
                         }
 
                         def resourceApk = null
-                        def apkDir = new File(buildDirectory, "intermediates/linked_resources_binary_format/${variant}")
+                        def apkDir = new File(buildDirectory, isLibrary
+                            ? "intermediates/apk_for_local_test/${unitTest}"
+                            : "intermediates/linked_resources_binary_format/${variant}")
                         if (apkDir.isDirectory()) {
                             apkDir.eachFileRecurse { f ->
                                 if (f.name.endsWith('.ap_')) {
