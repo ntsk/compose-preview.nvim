@@ -108,7 +108,7 @@ local RESOLVERS = {
 }
 
 function M.normalize(raw)
-  local resolved = {}
+  local resolved = vim.empty_dict()
   local dropped = {}
 
   for key, value in pairs(raw or {}) do
