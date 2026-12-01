@@ -51,43 +51,63 @@ def linkLibraryResources = { p ->
 
 def registerInfoTask = { p, isLibrary ->
     p.tasks.register('composePreviewInfo') {
-        def variants = detectVariants(p.tasks.names)
-        def requested = p.providers.gradleProperty('composePreviewVariant').orNull
-        def variant = requested ?: pickVariant(variants)
-        def variantFound = variant && variants.contains(variant)
         def projectPath = p.path
         def output = p.providers.gradleProperty('composePreviewOutput')
+        def requested = p.providers.gradleProperty('composePreviewVariant')
         def buildDirectoryProperty = p.layout.buildDirectory
-        def namespace = p.extensions.findByName('android')?.namespace
-        def dependencyFiles = null
-        def resourcesLinked = false
+        def namespaceProvider = p.provider { p.extensions.findByName('android')?.namespace }
 
-        if (variantFound) {
-            def capitalized = variant[0].toUpperCase() + variant.substring(1)
-            def resourceTask = isLibrary
-                ? "package${capitalized}UnitTestForUnitTest"
-                : "process${capitalized}Resources"
-            resourcesLinked = p.tasks.names.contains(resourceTask)
+        def plan = p.provider {
+            def names = p.tasks.names
+            def variants = detectVariants(names)
+            def variant = requested.orNull ?: pickVariant(variants)
+            def found = variant != null && variants.contains(variant)
+            def tasks = []
+            def resourcesLinked = false
 
-            [
-                resourceTask,
-                "compile${capitalized}Kotlin",
-                "compile${capitalized}JavaWithJavac",
-            ].each { name ->
-                if (p.tasks.names.contains(name)) {
-                    dependsOn "${p.path}:${name}"
-                }
+            if (found) {
+                def capitalized = variant[0].toUpperCase() + variant.substring(1)
+                def resourceTask = isLibrary
+                    ? "package${capitalized}UnitTestForUnitTest".toString()
+                    : "process${capitalized}Resources".toString()
+                resourcesLinked = names.contains(resourceTask)
+                tasks = [
+                    resourceTask,
+                    "compile${capitalized}Kotlin".toString(),
+                    "compile${capitalized}JavaWithJavac".toString(),
+                ].findAll { names.contains(it) }
             }
 
+            return [
+                variants       : variants,
+                variant        : variant,
+                found          : found,
+                resourcesLinked: resourcesLinked,
+                tasks          : tasks,
+            ]
+        }
+
+        def dependencyFiles = p.files(p.provider {
+            def current = plan.get()
+            if (!current.found) {
+                return []
+            }
             def artifactType = Attribute.of('artifactType', String)
-            dependencyFiles = p.configurations.getByName("${variant}RuntimeClasspath").incoming.artifactView { view ->
+            return p.configurations.getByName("${current.variant}RuntimeClasspath").incoming.artifactView { view ->
                 view.attributes.attribute(artifactType, 'android-classes-jar')
                 view.lenient(true)
             }.files
-            dependsOn dependencyFiles
-        }
+        })
+
+        dependsOn plan.map { it.tasks }
+        dependsOn dependencyFiles
 
         doLast {
+            def current = plan.get()
+            def variants = current.variants
+            def variant = current.variant
+            def namespace = namespaceProvider.orNull
+
             def emit = { payload ->
                 def json = groovy.json.JsonOutput.toJson(payload)
                 def destination = output.orNull
@@ -102,7 +122,7 @@ def registerInfoTask = { p, isLibrary ->
                 }
             }
 
-            if (!variantFound) {
+            if (!current.found) {
                 emit([
                     project          : projectPath,
                     variant          : variant,
@@ -112,7 +132,7 @@ def registerInfoTask = { p, isLibrary ->
                 return
             }
 
-            if (!resourcesLinked) {
+            if (!current.resourcesLinked) {
                 emit([
                     project          : projectPath,
                     variant          : variant,
