@@ -3,18 +3,15 @@ import org.gradle.api.attributes.Attribute
 def excludedVariantSuffixes = ['AndroidTest', 'UnitTest', 'ScreenshotTest', 'Test']
 
 def detectVariants = { project ->
-    def names = project.tasks.names
     def found = []
-    names.each { name ->
-        def matcher = name =~ /^process(.+)Resources$/
+    project.tasks.names.each { name ->
+        def matcher = name =~ /^compile(.+?)(Kotlin|JavaWithJavac)$/
         if (matcher.matches()) {
             def capitalized = matcher.group(1)
             if (excludedVariantSuffixes.any { capitalized.endsWith(it) }) {
                 return
             }
-            if (names.contains("compile${capitalized}Kotlin") || names.contains("compile${capitalized}JavaWithJavac")) {
-                found << capitalized[0].toLowerCase() + capitalized.substring(1)
-            }
+            found << capitalized[0].toLowerCase() + capitalized.substring(1)
         }
     }
     return found.unique().sort()
@@ -43,9 +40,14 @@ gradle.projectsEvaluated {
 
                     if (variantFound) {
                         def capitalized = variant[0].toUpperCase() + variant.substring(1)
-                        dependsOn "${p.path}:process${capitalized}Resources"
-                        if (p.tasks.names.contains("compile${capitalized}Kotlin")) {
-                            dependsOn "${p.path}:compile${capitalized}Kotlin"
+                        [
+                            "process${capitalized}Resources",
+                            "compile${capitalized}Kotlin",
+                            "compile${capitalized}JavaWithJavac",
+                        ].each { name ->
+                            if (p.tasks.names.contains(name)) {
+                                dependsOn "${p.path}:${name}"
+                            }
                         }
 
                         def artifactType = Attribute.of('artifactType', String)
