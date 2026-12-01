@@ -270,10 +270,8 @@ describe('discovery.run', function()
 
   it('hands the request to the finder and returns what it wrote', function()
     local dir = tmpdir()
-    local java = fake_java(
-      dir,
-      [[cp "$4" "$4.seen"; printf '[{"methodFqn":"a.FooKt.Bar","previews":[{"name":"Light"}]}]' > "$5"]]
-    )
+    local java =
+      fake_java(dir, [[cp "$4" "$4.seen"; printf '[{"methodFqn":"a.FooKt.Bar","previews":[{"name":"Light"}]}]' > "$5"]])
 
     local err, discovered = run(opts(dir, java))
 

@@ -1,4 +1,5 @@
 local log = require('compose-preview.log')
+local renderer = require('compose-preview.renderer')
 
 local M = {}
 
@@ -39,19 +40,19 @@ function M.parse(raw)
   return discovered
 end
 
---- Replaces what the scanner could not resolve with what was discovered in the
---- compiled classes. Returns the previews in source order, and the names of the
---- unknown annotations that turned out not to be previews.
 function M.merge(inspection, discovered)
   local functions = {}
-  local by_method = {}
+  local by_declaration = {}
+  local declarations = {}
 
   local function entry(method_fqn, line)
-    local existing = by_method[method_fqn]
+    local key = method_fqn .. '#' .. line
+    local existing = by_declaration[key]
     if not existing then
       existing = { method_fqn = method_fqn, line = line, order = #functions + 1, previews = {} }
-      by_method[method_fqn] = existing
+      by_declaration[key] = existing
       table.insert(functions, existing)
+      declarations[method_fqn] = (declarations[method_fqn] or 0) + 1
     end
     return existing
   end
@@ -74,9 +75,10 @@ function M.merge(inspection, discovered)
   local unused = {}
 
   for _, fn in ipairs(functions) do
-    local found = fn.unresolved and discovered[fn.method_fqn] or {}
+    local identifiable = fn.unresolved and declarations[fn.method_fqn] == 1
+    local found = identifiable and discovered[fn.method_fqn] or {}
 
-    if #found > 0 then
+    if #found > 0 and #found >= #fn.previews then
       for _, params in ipairs(found) do
         table.insert(previews, {
           name = fn.unresolved.name,
@@ -88,8 +90,10 @@ function M.merge(inspection, discovered)
       end
     else
       vim.list_extend(previews, fn.previews)
-      for _, annotation in ipairs(fn.unresolved and fn.unresolved.annotations or {}) do
-        unused[annotation] = true
+      if identifiable and #found == 0 then
+        for _, annotation in ipairs(fn.unresolved.annotations) do
+          unused[annotation] = true
+        end
       end
     end
   end
@@ -109,13 +113,18 @@ function M.describe_missing(annotations)
     return '@' .. name
   end, annotations)
 
-  return ('no @Preview found in this file (%s %s not a preview annotation)'):format(
-    table.concat(names, ', '),
-    #names == 1 and 'is' or 'are'
-  )
+  return ('no @Preview found in this file (%s did not resolve to a preview)'):format(table.concat(names, ', '))
 end
 
 function M.run(opts, on_done)
+  if not opts.java then
+    return vim.schedule(function()
+      on_done(
+        ('Java %d or newer not found. set opts.java to an absolute path to java'):format(renderer.MINIMUM_JAVA_VERSION)
+      )
+    end)
+  end
+
   local source = opts.source or M.source()
   if not source then
     return vim.schedule(function()
