@@ -38,3 +38,13 @@ private fun TagPreview() {
         }
     }
 }
+
+@ThemePreviews
+@Composable
+private fun TagThemePreview() {
+    MaterialTheme {
+        Surface(color = MaterialTheme.colorScheme.background) {
+            Tag(text = "multipreview", modifier = Modifier.padding(16.dp))
+        }
+    }
+}

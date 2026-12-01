@@ -1,3 +1,4 @@
+local discovery = require('compose-preview.discovery')
 local gradle = require('compose-preview.gradle')
 local html = require('compose-preview.html')
 local log = require('compose-preview.log')
@@ -79,12 +80,12 @@ local function prepare(bufnr)
   end
 
   local source = table.concat(vim.api.nvim_buf_get_lines(bufnr, 0, -1, false), '\n')
-  local previews, scan_err = scanner.scan(source, file)
-  if not previews then
+  local inspection, scan_err = scanner.inspect(source, file)
+  if not inspection then
     return nil, scan_err
   end
-  if #previews == 0 then
-    return nil, 'no @Preview found in this file'
+  if #inspection.previews == 0 and #inspection.unresolved == 0 then
+    return nil, discovery.describe_missing({})
   end
 
   local root = gradle.find_project_root(file)
@@ -106,7 +107,8 @@ local function prepare(bufnr)
   return {
     file = file,
     title = vim.fs.basename(file),
-    previews = previews,
+    inspection = inspection,
+    previews = inspection.previews,
     root = root,
     module = module,
     work = work,
@@ -116,6 +118,8 @@ local function prepare(bufnr)
     info_path = vim.fs.joinpath(work, 'gradle-info.json'),
     results_path = vim.fs.joinpath(work, 'results.json'),
     settings_path = vim.fs.joinpath(work, 'settings.json'),
+    discovery_request_path = vim.fs.joinpath(work, 'discovery-request.json'),
+    discovery_path = vim.fs.joinpath(work, 'discovery.json'),
   }
 end
 
@@ -192,7 +196,15 @@ function M.open(bufnr)
   end
 
   vim.fn.mkdir(job.work, 'p')
-  log.info(('open: file=%s root=%s module=%s previews=%d'):format(job.file, job.root, job.module, #job.previews))
+  log.info(
+    ('open: file=%s root=%s module=%s previews=%d unresolved=%d'):format(
+      job.file,
+      job.root,
+      job.module,
+      #job.previews,
+      #job.inspection.unresolved
+    )
+  )
 
   local java = M.config.java or renderer.find_java()
 
@@ -214,6 +226,37 @@ function M.open(bufnr)
     end)
   end
 
+  local function discover(paths, info)
+    if #job.inspection.unresolved == 0 then
+      return render(paths, info)
+    end
+
+    notify('resolving preview annotations...')
+    discovery.run({
+      java = java,
+      classpath = paths.classpath,
+      request = discovery.request(info),
+      request_path = job.discovery_request_path,
+      output_path = job.discovery_path,
+    }, function(discovery_err, discovered)
+      if discovery_err then
+        if #job.previews == 0 then
+          return fail(discovery_err)
+        end
+        notify(discovery_err .. '; rendering only the previews read from the source', vim.log.levels.WARN)
+        return render(paths, info)
+      end
+
+      local previews, unused = discovery.merge(job.inspection, discovered)
+      if #previews == 0 then
+        return fail(discovery.describe_missing(unused))
+      end
+
+      job.previews = previews
+      render(paths, info)
+    end)
+  end
+
   local function inspect(paths)
     notify(('building %s...'):format(job.module == '' and ':' or job.module))
 
@@ -229,7 +272,7 @@ function M.open(bufnr)
       if gradle_err then
         return fail(gradle_err)
       end
-      render(paths, info)
+      discover(paths, info)
     end)
   end
 

@@ -8,7 +8,42 @@
 local CASES = {
   { file = 'sample/app/src/main/java/com/example/sample/Greeting.kt', previews = 8 },
   { file = 'sample/app/src/main/java/com/example/sample/TaggedGreeting.kt', previews = 1 },
-  { file = 'sample/lib/src/main/java/com/example/lib/Tag.kt', previews = 3 },
+  { file = 'sample/lib/src/main/java/com/example/lib/Tag.kt', previews = 5 },
+  {
+    file = 'sample/app/src/main/java/com/example/sample/Multipreview.kt',
+    previews = 16,
+    screenshots = {
+      { 'MultipreviewGreetingPreview', { name = 'Theme light' } },
+      { 'MultipreviewGreetingPreview', { name = 'Theme dark', uiMode = '32' } },
+      { 'MultipreviewGreetingPreview', { name = 'Light' } },
+      { 'MultipreviewGreetingPreview', { name = 'Dark', uiMode = '33' } },
+      { 'MultipreviewGreetingPreview', { name = 'Wide', widthDp = '480' } },
+      { 'PlainGreetingPreview', { name = 'Plain' } },
+      {
+        'EveryAttributeGreetingPreview',
+        {
+          name = 'Everything',
+          group = 'attributes',
+          widthDp = '480',
+          heightDp = '200',
+          locale = 'ja',
+          fontScale = '1.5',
+          showBackground = 'true',
+          backgroundColor = '4279312947',
+          uiMode = '33',
+          device = 'spec:width=411dp,height=891dp',
+          wallpaper = '2',
+        },
+      },
+      { 'RepeatedGreetingPreview', { name = 'Theme light' } },
+      { 'RepeatedGreetingPreview', { name = 'Theme dark', uiMode = '32' } },
+      { 'DirectAndThemedGreetingPreview', { name = 'Direct' } },
+      { 'DirectAndThemedGreetingPreview', { name = 'Theme light' } },
+      { 'DirectAndThemedGreetingPreview', { name = 'Theme dark', uiMode = '32' } },
+      { 'ParameterGreetingPreview', { name = 'Theme light' } },
+      { 'ParameterGreetingPreview', { name = 'Theme dark', uiMode = '32' } },
+    },
+  },
   { file = 'sample/flavored/src/main/java/com/example/flavored/EnvironmentBadge.kt', previews = 2 },
 }
 
@@ -96,6 +131,17 @@ local function run(case)
   for _, variant in ipairs(info.availableVariants) do
     if variant:find('Test') then
       die(('%s: %s was detected as a variant'):format(case.file, variant))
+    end
+  end
+
+  if case.screenshots then
+    local settings_path = vim.fn.glob(vim.fs.joinpath(work, '*', 'settings.json'), false, true)[1]
+    local settings = vim.json.decode(table.concat(vim.fn.readfile(settings_path), '\n'))
+    local actual = vim.tbl_map(function(screenshot)
+      return { screenshot.methodFQN:match('[^.]+$'), screenshot.previewParams }
+    end, settings.screenshots)
+    if not vim.deep_equal(actual, case.screenshots) then
+      die(('%s: the previews handed to the renderer were %s'):format(case.file, vim.inspect(actual)))
     end
   end
 
