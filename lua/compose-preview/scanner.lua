@@ -115,6 +115,7 @@ local NEVER_PREVIEWS = {
   Stable = true,
   Suppress = true,
   SuppressLint = true,
+  SuppressWarnings = true,
   Synchronized = true,
   TargetApi = true,
   Throws = true,
@@ -123,13 +124,39 @@ local NEVER_PREVIEWS = {
   WorkerThread = true,
 }
 
-local function may_be_a_preview(name)
-  return not NEVER_PREVIEWS[name] and not name:match('^Experimental') and not name:match('Api$')
+local PACKAGES_WITHOUT_PREVIEWS = {
+  'androidx.annotation.',
+  'androidx.compose.runtime.',
+  'androidx.compose.ui.UiComposable',
+  'androidx.glance.',
+  'java.',
+  'javax.',
+  'kotlin.',
+  'kotlinx.',
+}
+
+local function imported_from_elsewhere(fqn)
+  if not fqn or fqn:find('.preview.', 1, true) then
+    return false
+  end
+
+  for _, prefix in ipairs(PACKAGES_WITHOUT_PREVIEWS) do
+    if vim.startswith(fqn, prefix) then
+      return true
+    end
+  end
+
+  return false
 end
 
---- Returns the previews the annotations on `declaration` resolve to, and the
---- names of the annotations that could be multipreviews declared elsewhere.
-local function preview_annotations(declaration, source)
+local function may_be_a_preview(name, imports)
+  return not NEVER_PREVIEWS[name]
+    and not name:match('^Experimental')
+    and not name:match('Api$')
+    and not imported_from_elsewhere(imports[name])
+end
+
+local function preview_annotations(declaration, source, imports)
   local found = {}
   local unknown = {}
   local composable = false
@@ -145,7 +172,7 @@ local function preview_annotations(declaration, source)
         composable = true
       elseif expanded then
         vim.list_extend(found, expanded)
-      elseif name and may_be_a_preview(name) then
+      elseif name and may_be_a_preview(name, imports) then
         table.insert(unknown, name)
       end
     end
@@ -293,7 +320,7 @@ function M.inspect(source, filename, language)
       local method_fqn = qualifier .. '.' .. name
       local line = name_node:start() + 1
       local parameters = method_params(declaration, source, context)
-      local found, unknown = preview_annotations(declaration, source)
+      local found, unknown = preview_annotations(declaration, source, context.imports)
 
       for _, params in ipairs(found) do
         table.insert(previews, {
