@@ -9,6 +9,7 @@ local CASES = {
   { file = 'sample/app/src/main/java/com/example/sample/Greeting.kt', previews = 8 },
   { file = 'sample/app/src/main/java/com/example/sample/TaggedGreeting.kt', previews = 1 },
   { file = 'sample/lib/src/main/java/com/example/lib/Tag.kt', previews = 3 },
+  { file = 'sample/flavored/src/main/java/com/example/flavored/EnvironmentBadge.kt', previews = 2 },
 }
 
 local root = vim.fn.fnamemodify(vim.fn.resolve(debug.getinfo(1, 'S').source:sub(2)), ':p:h:h')
