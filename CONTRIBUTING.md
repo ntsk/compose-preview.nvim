@@ -79,8 +79,8 @@ care when touching that lookup.
 
 For a library module the R classes and the resource APK come from its unit test
 component, and that lookup names the task directory exactly. The same directory
-also collects the output of an ordinary unit test run, which holds an R jar that
-does not match the resource APK.
+also collects the output of an ordinary unit test run, which holds a different R
+jar.
 
 ## Style
 
