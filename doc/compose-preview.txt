@@ -182,11 +182,19 @@ These built-in multipreview annotations are expanded:
 Multipreview annotations declared in your project or in a library are expanded
 as well, including ones that nest other multipreviews. They are read from the
 compiled classes after the build, so their attributes are exact: a constant
-from your own project resolves like any other value. This step only runs when
-a composable carries an annotation the plugin does not recognise.
+from your own project resolves like any other value.
 
-When such an annotation turns out not to be a preview and the file has no
-other preview, the error names it.
+This step only runs when a composable carries an annotation the plugin does
+not recognise, and it adds about half a second. It compiles a small helper on
+the fly, so `java` has to come from a JDK rather than a JRE.
+
+When no preview is found and such an annotation did not resolve to one, the
+error names it. Apart from the annotation simply not being a preview, this
+happens when the function cannot be matched to its compiled method: see
+`@file:JvmName` under |compose-preview-limitations|.
+
+Two functions with the same name in one file are not expanded this way, and
+identical previews on one function are shown once.
 
                                           *compose-preview-previewparameter*
 `@PreviewParameter` is supported. The provider class is resolved through the
