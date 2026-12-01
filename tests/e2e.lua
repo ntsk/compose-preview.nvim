@@ -11,8 +11,38 @@ local CASES = {
   { file = 'sample/lib/src/main/java/com/example/lib/Tag.kt', previews = 5 },
   {
     file = 'sample/app/src/main/java/com/example/sample/Multipreview.kt',
-    previews = 6,
-    params = { name = 'Wide', widthDp = '480' },
+    previews = 16,
+    screenshots = {
+      { 'MultipreviewGreetingPreview', { name = 'Theme light' } },
+      { 'MultipreviewGreetingPreview', { name = 'Theme dark', uiMode = '32' } },
+      { 'MultipreviewGreetingPreview', { name = 'Light' } },
+      { 'MultipreviewGreetingPreview', { name = 'Dark', uiMode = '33' } },
+      { 'MultipreviewGreetingPreview', { name = 'Wide', widthDp = '480' } },
+      { 'PlainGreetingPreview', { name = 'Plain' } },
+      {
+        'EveryAttributeGreetingPreview',
+        {
+          name = 'Everything',
+          group = 'attributes',
+          widthDp = '480',
+          heightDp = '200',
+          locale = 'ja',
+          fontScale = '1.5',
+          showBackground = 'true',
+          backgroundColor = '4279312947',
+          uiMode = '33',
+          device = 'spec:width=411dp,height=891dp',
+          wallpaper = '2',
+        },
+      },
+      { 'RepeatedGreetingPreview', { name = 'Theme light' } },
+      { 'RepeatedGreetingPreview', { name = 'Theme dark', uiMode = '32' } },
+      { 'DirectAndThemedGreetingPreview', { name = 'Direct' } },
+      { 'DirectAndThemedGreetingPreview', { name = 'Theme light' } },
+      { 'DirectAndThemedGreetingPreview', { name = 'Theme dark', uiMode = '32' } },
+      { 'ParameterGreetingPreview', { name = 'Theme light' } },
+      { 'ParameterGreetingPreview', { name = 'Theme dark', uiMode = '32' } },
+    },
   },
   { file = 'sample/flavored/src/main/java/com/example/flavored/EnvironmentBadge.kt', previews = 2 },
 }
@@ -104,14 +134,14 @@ local function run(case)
     end
   end
 
-  if case.params then
+  if case.screenshots then
     local settings_path = vim.fn.glob(vim.fs.joinpath(work, '*', 'settings.json'), false, true)[1]
     local settings = vim.json.decode(table.concat(vim.fn.readfile(settings_path), '\n'))
-    local found = vim.iter(settings.screenshots):any(function(screenshot)
-      return vim.deep_equal(screenshot.previewParams, case.params)
-    end)
-    if not found then
-      die(('%s: no preview was rendered with %s'):format(case.file, vim.inspect(case.params)))
+    local actual = vim.tbl_map(function(screenshot)
+      return { screenshot.methodFQN:match('[^.]+$'), screenshot.previewParams }
+    end, settings.screenshots)
+    if not vim.deep_equal(actual, case.screenshots) then
+      die(('%s: the previews handed to the renderer were %s'):format(case.file, vim.inspect(actual)))
     end
   end
 
