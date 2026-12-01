@@ -179,6 +179,15 @@ These built-in multipreview annotations are expanded:
     @PreviewDynamicColors   4 previews
     @PreviewScreenSizes     5 previews
 
+Multipreview annotations declared in your project or in a library are expanded
+as well, including ones that nest other multipreviews. They are read from the
+compiled classes after the build, so their attributes are exact: a constant
+from your own project resolves like any other value. This step only runs when
+a composable carries an annotation the plugin does not recognise.
+
+When such an annotation turns out not to be a preview and the file has no
+other preview, the error names it.
+
                                           *compose-preview-previewparameter*
 `@PreviewParameter` is supported. The provider class is resolved through the
 file's imports, or through the file's package when it is declared alongside the
@@ -261,8 +270,6 @@ Nothing renders and the log shows a JVM version complaint ~
 ==============================================================================
 12. LIMITATIONS                                 *compose-preview-limitations*
 
-- Multipreview annotations declared in your own project are not expanded, only
-  the built-in ones listed in |compose-preview-multipreview|.
 - Previews must be top-level functions.
 - Only `androidx.compose.ui.tooling.preview.Preview` is rendered. Compose
   Multiplatform previews annotated with

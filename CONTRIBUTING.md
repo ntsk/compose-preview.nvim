@@ -75,6 +75,13 @@ one file from each of them:
 `app` calls `tasks.whenTaskAdded`, which creates every task as soon as it is
 registered. The init script must not look at the task list at that point.
 
+Multipreview annotations are covered by `app/.../Multipreview.kt` and
+`lib/.../Tag.kt`. `GreetingPreviews` nests `ThemePreviews`, which is declared in
+another module, and passes a project constant as an attribute. Expanding them
+relies on `PreviewMethodFinder`, a class inside the renderer JAR that is not a
+public API. `java/PreviewFinder.java` is the only code that touches it, and
+`make e2e` is what notices when a renderer update changes it.
+
 The sample builds with the configuration cache and isolated projects turned on,
 because the init script has to work under both.
 
