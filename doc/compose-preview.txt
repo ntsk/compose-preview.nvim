@@ -194,7 +194,9 @@ happens when the function cannot be matched to its compiled method: see
 `@file:JvmName` under |compose-preview-limitations|.
 
 Two functions with the same name in one file are not expanded this way, and
-identical previews on one function are shown once.
+identical previews on one function are shown once. A plain `@Preview` on such
+a function comes before the previews of the multipreview, whatever their order
+in the source.
 
                                           *compose-preview-previewparameter*
 `@PreviewParameter` is supported. The provider class is resolved through the
