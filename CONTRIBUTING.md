@@ -47,9 +47,9 @@ how Gradle is invoked, how the renderer is called, or the pinned versions.
 
 ## Verifying against a real project
 
-`sample/` is a minimal Compose project used to check the whole pipeline. Open
+`sample/` is a small Compose project used to check the whole pipeline. Open
 `sample/app/src/main/java/com/example/sample/Greeting.kt` and run
-`:ComposePreview`. Seven cards should render from five `@Preview` declarations.
+`:ComposePreview`. Eight cards should render from six `@Preview` declarations.
 
 The sample deliberately exercises the features that are easy to break:
 
@@ -57,9 +57,18 @@ The sample deliberately exercises the features that are easy to break:
   theme reads `isSystemInDarkTheme()`
 - several `@Preview` on one function, with `widthDp` changing the layout
 - a `@PreviewParameter` provider, which must expand into one card per value
+- a `@Preview` without arguments
 
-When you change how the renderer is invoked, verify against a project that uses
-product flavors as well.
+The other modules cover the ways a project can be laid out. `make e2e` renders
+one file from each of them:
+
+- `app/.../TaggedGreeting.kt` uses a composable from `:lib`, so the classes of a
+  dependency module have to be built, and a Java class from its own module
+- `lib/.../Tag.kt` is a preview inside a library module. `lib/src/test/res`
+  redefines the string it reads with one that would crash the preview, which
+  checks that test resources are kept out
+- `flavored/.../EnvironmentBadge.kt` is a library with product flavors that
+  turns its unit tests and instrumented tests off
 
 `sample/` tracks the current Android Gradle Plugin, which means the code paths
 for older ones are not exercised by CI. `gradle/compose-preview.init.gradle`
@@ -67,6 +76,11 @@ looks for the generated R classes in three places because the directory moved
 between AGP versions, and a stale directory left behind by an older AGP is a
 recurring source of bugs. Only the first of those three is covered here, so take
 care when touching that lookup.
+
+For a library module the R classes and the resource APK come from its unit test
+component, and that lookup names the task directory exactly. The same directory
+also collects the output of an ordinary unit test run, which holds an R jar that
+does not match the resource APK.
 
 ## Style
 

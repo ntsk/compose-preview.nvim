@@ -123,6 +123,18 @@ require('compose-preview').setup({ variant = 'productionDebug' })
 
 If the configured variant does not exist, the error lists the available ones.
 
+### Library modules
+
+Previews in a `com.android.library` module render like those in an application
+module. No application module is needed, so a repository that only holds a
+library works too.
+
+A library does not link its resources on its own. For the Gradle run it starts,
+the plugin has the module link them through its unit test component. Nothing in
+your build files changes and nothing has to be enabled in the project, even when
+it turns unit tests off. Resources under `src/test/res` are left out so they
+cannot shadow the ones a preview is meant to show.
+
 ### Java
 
 Gradle first runs with whatever `JAVA_HOME` Neovim inherited. If the build fails
