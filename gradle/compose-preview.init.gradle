@@ -1,7 +1,7 @@
 import org.gradle.api.attributes.Attribute
 import org.gradle.util.GradleVersion
 
-def excludedVariantSuffixes = ['AndroidTest', 'UnitTest', 'ScreenshotTest', 'Test']
+def excludedVariantSuffixes = ['AndroidTest', 'UnitTest', 'ScreenshotTest', 'TestFixtures', 'Test']
 def infoTaskSuffix = ':composePreviewInfo'
 
 def detectVariants = { names ->
