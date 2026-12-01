@@ -68,7 +68,13 @@ end)
 
 describe('discovery.merge', function()
   local function source_preview(name, line, params)
-    return { name = name, method_fqn = 'com.example.FooKt.' .. name, line = line, params = params or {}, method_params = {} }
+    return {
+      name = name,
+      method_fqn = 'com.example.FooKt.' .. name,
+      line = line,
+      params = params or {},
+      method_params = {},
+    }
   end
 
   local function unresolved(name, line, annotations, method_params)
