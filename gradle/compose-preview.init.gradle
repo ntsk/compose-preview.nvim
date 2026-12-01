@@ -171,13 +171,21 @@ def registerInfoTask = { p, isLibrary ->
             }
 
             def resourceApk = null
-            def apkDir = new File(buildDirectory, isLibrary
-                ? "intermediates/apk_for_local_test/${unitTest}"
-                : "intermediates/linked_resources_binary_format/${variant}")
-            if (apkDir.isDirectory()) {
-                apkDir.eachFileRecurse { f ->
-                    if (f.name.endsWith('.ap_')) {
-                        resourceApk = f.absolutePath
+            (isLibrary ? [
+                "intermediates/apk_for_local_test/${unitTest}",
+            ] : [
+                "intermediates/linked_resources_binary_format/${variant}",
+                "intermediates/processed_res/${variant}",
+            ]).each { relative ->
+                if (resourceApk != null) {
+                    return
+                }
+                def dir = new File(buildDirectory, relative)
+                if (dir.isDirectory()) {
+                    dir.eachFileRecurse { f ->
+                        if (f.name.endsWith('.ap_')) {
+                            resourceApk = f.absolutePath
+                        }
                     }
                 }
             }
