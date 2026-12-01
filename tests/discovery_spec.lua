@@ -1,0 +1,189 @@
+local discovery = require('compose-preview.discovery')
+
+describe('discovery.request', function()
+  it('splits the class path into directories to scan and jars to resolve against', function()
+    local request = discovery.request({
+      classPath = { '/work/classes', '/work/R.jar', '/m2/compose.jar' },
+      projectClassPath = { '/work/classes', '/work/R.jar' },
+    })
+
+    assert.are.same({ '/work/classes' }, request.classDirectories)
+    assert.are.same({ '/work/R.jar', '/m2/compose.jar' }, request.jars)
+  end)
+
+  it('encodes empty lists as JSON arrays', function()
+    local encoded = vim.json.encode(discovery.request({ classPath = {}, projectClassPath = {} }))
+
+    assert.is_truthy(encoded:find('"classDirectories":[]', 1, true))
+    assert.is_truthy(encoded:find('"jars":[]', 1, true))
+  end)
+end)
+
+describe('discovery.command', function()
+  it('launches the finder source with the renderer on the class path', function()
+    local cmd = discovery.command({
+      java = '/jdk/bin/java',
+      classpath = '/cache/renderer.jar:/cache/layoutlib.jar',
+      source = '/plugin/java/PreviewFinder.java',
+      request_path = '/work/discovery-request.json',
+      output_path = '/work/discovery.json',
+    })
+
+    assert.are.same({
+      '/jdk/bin/java',
+      '-cp',
+      '/cache/renderer.jar:/cache/layoutlib.jar',
+      '/plugin/java/PreviewFinder.java',
+      '/work/discovery-request.json',
+      '/work/discovery.json',
+    }, cmd)
+  end)
+end)
+
+describe('discovery.parse', function()
+  it('indexes the previews by method', function()
+    local discovered = discovery.parse([[
+[
+  {"methodFqn": "com.example.FooKt.Greeting", "previews": [{"name": "Light"}, {"name": "Dark", "uiMode": "32"}]},
+  {"methodFqn": "com.example.FooKt.Other", "previews": [{}]}
+]
+]])
+
+    assert.are.same({ { name = 'Light' }, { name = 'Dark', uiMode = '32' } }, discovered['com.example.FooKt.Greeting'])
+    assert.are.equal(1, #discovered['com.example.FooKt.Other'])
+    assert.are.same({}, discovered['com.example.FooKt.Other'][1])
+  end)
+
+  it('returns an empty index when nothing was found', function()
+    assert.are.same({}, discovery.parse('[]'))
+  end)
+
+  it('returns nil and an error when the JSON is broken', function()
+    local discovered, err = discovery.parse('[ broken')
+
+    assert.is_nil(discovered)
+    assert.is_string(err)
+  end)
+end)
+
+describe('discovery.merge', function()
+  local function source_preview(name, line, params)
+    return { name = name, method_fqn = 'com.example.FooKt.' .. name, line = line, params = params or {}, method_params = {} }
+  end
+
+  local function unresolved(name, line, annotations, method_params)
+    return {
+      name = name,
+      method_fqn = 'com.example.FooKt.' .. name,
+      line = line,
+      annotations = annotations,
+      method_params = method_params or {},
+    }
+  end
+
+  it('keeps the previews of functions that needed no discovery', function()
+    local inspection = { previews = { source_preview('Plain', 3, { name = 'Default' }) }, unresolved = {} }
+
+    local previews, unused = discovery.merge(inspection, {})
+
+    assert.are.same(inspection.previews, previews)
+    assert.are.same({}, unused)
+  end)
+
+  it('expands an unresolved function into what was discovered for it', function()
+    local inspection = {
+      previews = {},
+      unresolved = { unresolved('Themed', 7, { 'ThemePreviews' }, { { provider = 'com.example.P' } }) },
+    }
+
+    local previews = discovery.merge(inspection, {
+      ['com.example.FooKt.Themed'] = { { name = 'Light' }, { name = 'Dark', uiMode = '32' } },
+    })
+
+    assert.are.same({
+      {
+        name = 'Themed',
+        method_fqn = 'com.example.FooKt.Themed',
+        line = 7,
+        params = { name = 'Light' },
+        method_params = { { provider = 'com.example.P' } },
+      },
+      {
+        name = 'Themed',
+        method_fqn = 'com.example.FooKt.Themed',
+        line = 7,
+        params = { name = 'Dark', uiMode = '32' },
+        method_params = { { provider = 'com.example.P' } },
+      },
+    }, previews)
+  end)
+
+  it('replaces the previews read from source when the function was discovered', function()
+    local inspection = {
+      previews = { source_preview('Mixed', 4, { name = 'Default' }) },
+      unresolved = { unresolved('Mixed', 4, { 'ThemePreviews' }) },
+    }
+
+    local previews = discovery.merge(inspection, {
+      ['com.example.FooKt.Mixed'] = { { name = 'Default' }, { name = 'Light' }, { name = 'Dark' } },
+    })
+
+    assert.are.equal(3, #previews)
+    assert.are.equal('Default', previews[1].params.name)
+    assert.are.equal('Dark', previews[3].params.name)
+  end)
+
+  it('keeps the previews read from source when the function was not discovered', function()
+    local inspection = {
+      previews = { source_preview('Mixed', 4, { name = 'Default' }) },
+      unresolved = { unresolved('Mixed', 4, { 'Marker' }) },
+    }
+
+    local previews, unused = discovery.merge(inspection, {})
+
+    assert.are.same(inspection.previews, previews)
+    assert.are.same({ 'Marker' }, unused)
+  end)
+
+  it('keeps functions in source order', function()
+    local inspection = {
+      previews = { source_preview('First', 2, { name = 'A' }), source_preview('Third', 20, { name = 'C' }) },
+      unresolved = { unresolved('Second', 10, { 'ThemePreviews' }) },
+    }
+
+    local previews = discovery.merge(inspection, {
+      ['com.example.FooKt.Second'] = { { name = 'B1' }, { name = 'B2' } },
+    })
+
+    local names = vim.tbl_map(function(preview)
+      return preview.params.name
+    end, previews)
+    assert.are.same({ 'A', 'B1', 'B2', 'C' }, names)
+  end)
+
+  it('reports each annotation that turned out not to be a preview once, sorted', function()
+    local inspection = {
+      previews = {},
+      unresolved = { unresolved('One', 2, { 'Zeta', 'Alpha' }), unresolved('Two', 9, { 'Alpha' }) },
+    }
+
+    local previews, unused = discovery.merge(inspection, {})
+
+    assert.are.same({}, previews)
+    assert.are.same({ 'Alpha', 'Zeta' }, unused)
+  end)
+end)
+
+describe('discovery.describe_missing', function()
+  it('is the plain message when nothing was unknown', function()
+    assert.are.equal('no @Preview found in this file', discovery.describe_missing({}))
+  end)
+
+  it('names the annotations that were not previews', function()
+    local message = discovery.describe_missing({ 'Alpha', 'Zeta' })
+
+    assert.is_truthy(message:find('no @Preview found in this file', 1, true))
+    assert.is_truthy(message:find('@Alpha', 1, true))
+    assert.is_truthy(message:find('@Zeta', 1, true))
+  end)
+end)

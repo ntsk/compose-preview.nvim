@@ -326,3 +326,135 @@ fun Greeting() {
     assert.are.equal('My_screenKt.Greeting', previews[1].method_fqn)
   end)
 end)
+
+describe('scanner.inspect', function()
+  it('returns nil and a message naming the missing parser', function()
+    local inspection, err = scanner.inspect('', 'Foo.kt', 'no_such_language')
+
+    assert.is_nil(inspection)
+    assert.is_truthy(err:find('no_such_language', 1, true))
+  end)
+
+  it('returns the same previews as scan', function()
+    local src = [[
+package com.example
+
+@Preview(name = "Default")
+@PreviewLightDark
+@Composable
+fun Greeting() {
+}
+]]
+    local inspection = scanner.inspect(src, 'Foo.kt')
+
+    assert.are.same(scanner.scan(src, 'Foo.kt'), inspection.previews)
+    assert.are.same({}, inspection.unresolved)
+  end)
+
+  it('reports a composable whose annotation it does not know', function()
+    local src = [[
+package com.example
+
+@ThemePreviews
+@Composable
+fun Greeting() {
+}
+]]
+    local inspection = scanner.inspect(src, 'Foo.kt')
+
+    assert.are.same({}, inspection.previews)
+    assert.are.same({
+      {
+        name = 'Greeting',
+        method_fqn = 'com.example.FooKt.Greeting',
+        line = 5,
+        annotations = { 'ThemePreviews' },
+        method_params = {},
+      },
+    }, inspection.unresolved)
+  end)
+
+  it('lists every unknown annotation on a function', function()
+    local src = [[
+@ThemePreviews
+@DevicePreviews
+@Composable
+fun Greeting() {
+}
+]]
+    local inspection = scanner.inspect(src, 'Foo.kt')
+
+    assert.are.same({ 'ThemePreviews', 'DevicePreviews' }, inspection.unresolved[1].annotations)
+  end)
+
+  it('uses the simple name of a qualified annotation', function()
+    local src = [[
+@com.example.previews.ThemePreviews
+@Composable
+fun Greeting() {
+}
+]]
+    local inspection = scanner.inspect(src, 'Foo.kt')
+
+    assert.are.same({ 'ThemePreviews' }, inspection.unresolved[1].annotations)
+  end)
+
+  it('keeps the previews it could resolve next to the unknown annotation', function()
+    local src = [[
+@Preview(name = "Default")
+@ThemePreviews
+@Composable
+fun Greeting() {
+}
+]]
+    local inspection = scanner.inspect(src, 'Foo.kt')
+
+    assert.are.equal(1, #inspection.previews)
+    assert.are.equal('Default', inspection.previews[1].params.name)
+    assert.are.same({ 'ThemePreviews' }, inspection.unresolved[1].annotations)
+  end)
+
+  it('ignores annotations that are never previews', function()
+    local src = [[
+@OptIn(ExperimentalMaterial3Api::class)
+@Suppress("unused")
+@SuppressLint("NewApi")
+@VisibleForTesting
+@Deprecated("old")
+@Stable
+@ReadOnlyComposable
+@NonRestartableComposable
+@Composable
+fun Greeting() {
+}
+]]
+    local inspection = scanner.inspect(src, 'Foo.kt')
+
+    assert.are.same({}, inspection.unresolved)
+  end)
+
+  it('ignores unknown annotations on functions that are not composable', function()
+    local src = [[
+@ThemePreviews
+fun helper() {
+}
+]]
+    local inspection = scanner.inspect(src, 'Foo.kt')
+
+    assert.are.same({}, inspection.unresolved)
+  end)
+
+  it('carries @PreviewParameter providers on unresolved functions', function()
+    local src = [[
+package com.example
+
+@ThemePreviews
+@Composable
+fun Greeting(@PreviewParameter(NameProvider::class) name: String) {
+}
+]]
+    local inspection = scanner.inspect(src, 'Foo.kt')
+
+    assert.are.same({ { provider = 'com.example.NameProvider' } }, inspection.unresolved[1].method_params)
+  end)
+end)
