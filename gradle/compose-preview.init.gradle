@@ -31,10 +31,11 @@ def targetPaths = gradle.startParameter.taskNames
 def linkLibraryResources = { p ->
     def android = p.extensions.getByName('android')
     android.testOptions.unitTests.includeAndroidResources = true
+    def nothing = p.layout.buildDirectory.dir('compose-preview/empty').get().asFile
     android.sourceSets.configureEach { sourceSet ->
         if (sourceSet.name.startsWith('test')) {
-            sourceSet.res.setSrcDirs([])
-            sourceSet.assets.setSrcDirs([])
+            sourceSet.res.setSrcDirs([nothing])
+            sourceSet.assets.setSrcDirs([nothing])
         }
     }
 
@@ -153,8 +154,6 @@ def registerInfoTask = { p, isLibrary ->
             [
                 "tmp/kotlin-classes/${variant}",
                 "intermediates/built_in_kotlinc/${variant}/compile${capitalizedVariant}Kotlin/classes",
-                "intermediates/javac/${variant}/classes",
-                "intermediates/javac/${variant}/compile${capitalizedVariant}JavaWithJavac/classes",
             ].each { relative ->
                 def dir = new File(buildDirectory, relative)
                 if (dir.isDirectory()) {
@@ -162,26 +161,40 @@ def registerInfoTask = { p, isLibrary ->
                 }
             }
 
+            def javaClasses = [
+                "intermediates/javac/${variant}/compile${capitalizedVariant}JavaWithJavac/classes",
+                "intermediates/javac/${variant}/classes",
+            ].collect { new File(buildDirectory, it) }.find { it.isDirectory() }
+            if (javaClasses != null) {
+                projectClasses << javaClasses.absolutePath
+            }
+
             def unitTest = "${variant}UnitTest"
             def unitTestLink = "process${capitalizedVariant}UnitTestResources"
 
             def rClassJar = null
-            (isLibrary ? [
-                "intermediates/compile_and_runtime_r_class_jar/${unitTest}/${unitTestLink}",
-                "intermediates/compile_and_runtime_not_namespaced_r_class_jar/${unitTest}/${unitTestLink}",
-            ] : [
-                "intermediates/compile_and_runtime_r_class_jar/${variant}",
-                "intermediates/compile_and_runtime_not_namespaced_r_class_jar/${variant}",
-                "intermediates/compile_r_class_jar/${variant}",
-            ]).each { relative ->
-                if (rClassJar != null) {
-                    return
-                }
-                def dir = new File(buildDirectory, relative)
-                if (dir.isDirectory()) {
-                    dir.eachFileRecurse { f ->
-                        if (rClassJar == null && f.name == 'R.jar') {
-                            rClassJar = f.absolutePath
+            if (isLibrary) {
+                rClassJar = [
+                    "intermediates/compile_and_runtime_r_class_jar/${unitTest}/${unitTestLink}/R.jar",
+                    "intermediates/compile_and_runtime_not_namespaced_r_class_jar/${unitTest}/${unitTestLink}/R.jar",
+                    "intermediates/compile_and_runtime_r_class_jar/${unitTest}/R.jar",
+                    "intermediates/compile_and_runtime_not_namespaced_r_class_jar/${unitTest}/R.jar",
+                ].collect { new File(buildDirectory, it) }.find { it.isFile() }?.absolutePath
+            } else {
+                [
+                    "intermediates/compile_and_runtime_r_class_jar/${variant}",
+                    "intermediates/compile_and_runtime_not_namespaced_r_class_jar/${variant}",
+                    "intermediates/compile_r_class_jar/${variant}",
+                ].each { relative ->
+                    if (rClassJar != null) {
+                        return
+                    }
+                    def dir = new File(buildDirectory, relative)
+                    if (dir.isDirectory()) {
+                        dir.eachFileRecurse { f ->
+                            if (rClassJar == null && f.name == 'R.jar') {
+                                rClassJar = f.absolutePath
+                            }
                         }
                     }
                 }
