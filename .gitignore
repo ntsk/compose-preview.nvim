@@ -3,6 +3,6 @@ tool/
 
 sample/.gradle/
 sample/build/
-sample/app/build/
+sample/*/build/
 sample/local.properties
 doc/tags
