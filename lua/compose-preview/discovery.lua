@@ -43,6 +43,71 @@ function M.parse(raw)
   return discovered
 end
 
+local function params_equal(a, b)
+  if vim.tbl_count(a) ~= vim.tbl_count(b) then
+    return false
+  end
+
+  for key, value in pairs(a) do
+    if b[key] ~= value then
+      return false
+    end
+  end
+
+  return true
+end
+
+--- Puts discovered previews into source annotation order: each preview that
+--- equals one read from the source keeps that slot, and the rest fill the
+--- unknown-annotation slots as a single block at the first of them.
+local function reorder(source_previews, slots, discovered_params)
+  if not slots or #slots == 0 or #source_previews == 0 then
+    return discovered_params
+  end
+
+  local used = {}
+  local matched = {}
+
+  for slot_index, slot in ipairs(slots) do
+    if slot.preview then
+      local want = source_previews[slot.preview].params
+      for index, params in ipairs(discovered_params) do
+        if not used[index] and params_equal(want, params) then
+          used[index] = true
+          matched[slot_index] = params
+          break
+        end
+      end
+    end
+  end
+
+  local remaining = {}
+  for index, params in ipairs(discovered_params) do
+    if not used[index] then
+      table.insert(remaining, params)
+    end
+  end
+
+  local ordered = {}
+  local remaining_emitted = false
+  for slot_index, slot in ipairs(slots) do
+    if slot.preview then
+      if matched[slot_index] then
+        table.insert(ordered, matched[slot_index])
+      end
+    elseif not remaining_emitted then
+      vim.list_extend(ordered, remaining)
+      remaining_emitted = true
+    end
+  end
+
+  if not remaining_emitted then
+    vim.list_extend(ordered, remaining)
+  end
+
+  return ordered
+end
+
 function M.merge(inspection, discovered)
   local functions = {}
   local by_declaration = {}
@@ -82,7 +147,8 @@ function M.merge(inspection, discovered)
     local found = identifiable and discovered[fn.method_fqn] or {}
 
     if #found > 0 and #found >= #fn.previews then
-      for _, params in ipairs(found) do
+      local ordered = reorder(fn.previews, fn.unresolved.slots, found)
+      for _, params in ipairs(ordered) do
         table.insert(previews, {
           name = fn.unresolved.name,
           method_fqn = fn.method_fqn,

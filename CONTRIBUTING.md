@@ -87,8 +87,7 @@ renderer, in order, so that a change in any of these shows up:
 - every `@Preview` attribute, including a project constant, a float, a colour
   and an `or` of two flags
 - identical previews being merged into one
-- a plain `@Preview` next to a multipreview on one function, which comes first
-  whatever the order in the source
+- a plain `@Preview` next to a multipreview on one function, in source order
 - a multipreview together with `@PreviewParameter`
 
 When a renderer update changes one of them, decide whether the new behaviour is

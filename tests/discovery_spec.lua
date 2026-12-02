@@ -84,14 +84,22 @@ describe('discovery.merge', function()
     }
   end
 
-  local function unresolved(name, line, annotations, method_params)
-    return {
+  local function unresolved(name, line, annotations, method_params, slots)
+    local entry = {
       name = name,
       method_fqn = 'com.example.FooKt.' .. name,
       line = line,
       annotations = annotations,
       method_params = method_params or {},
     }
+    if slots then
+      entry.slots = slots
+    elseif annotations then
+      entry.slots = vim.tbl_map(function()
+        return { unknown = true }
+      end, annotations)
+    end
+    return entry
   end
 
   it('keeps the previews of functions that needed no discovery', function()
@@ -134,7 +142,9 @@ describe('discovery.merge', function()
   it('replaces the previews read from source when the function was discovered', function()
     local inspection = {
       previews = { source_preview('Mixed', 4, { name = 'Default' }) },
-      unresolved = { unresolved('Mixed', 4, { 'ThemePreviews' }) },
+      unresolved = {
+        unresolved('Mixed', 4, { 'ThemePreviews' }, nil, { { preview = 1 }, { unknown = true } }),
+      },
     }
 
     local previews = discovery.merge(inspection, {
@@ -144,6 +154,50 @@ describe('discovery.merge', function()
     assert.are.equal(3, #previews)
     assert.are.equal('Default', previews[1].params.name)
     assert.are.equal('Dark', previews[3].params.name)
+  end)
+
+  it('reorders discovered previews to match the source annotation order', function()
+    local inspection = {
+      previews = { source_preview('Mixed', 4, { name = 'Direct' }) },
+      unresolved = {
+        unresolved('Mixed', 4, { 'ThemePreviews' }, nil, { { unknown = true }, { preview = 1 } }),
+      },
+    }
+
+    local previews = discovery.merge(inspection, {
+      ['com.example.FooKt.Mixed'] = {
+        { name = 'Direct' },
+        { name = 'Theme light' },
+        { name = 'Theme dark', uiMode = '32' },
+      },
+    })
+
+    local names = vim.tbl_map(function(preview)
+      return preview.params.name
+    end, previews)
+    assert.are.same({ 'Theme light', 'Theme dark', 'Direct' }, names)
+  end)
+
+  it('keeps a resolved preview before an unknown annotation after reordering', function()
+    local inspection = {
+      previews = { source_preview('Mixed', 4, { name = 'Default' }) },
+      unresolved = {
+        unresolved('Mixed', 4, { 'ThemePreviews' }, nil, { { preview = 1 }, { unknown = true } }),
+      },
+    }
+
+    local previews = discovery.merge(inspection, {
+      ['com.example.FooKt.Mixed'] = {
+        { name = 'Light' },
+        { name = 'Dark' },
+        { name = 'Default' },
+      },
+    })
+
+    local names = vim.tbl_map(function(preview)
+      return preview.params.name
+    end, previews)
+    assert.are.same({ 'Default', 'Light', 'Dark' }, names)
   end)
 
   it('keeps the previews read from source when the function was not discovered', function()
