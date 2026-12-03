@@ -94,18 +94,6 @@ function M.evaluate(env)
   return results
 end
 
-local function java_version_of(path)
-  local ok, result = pcall(function()
-    return vim.system({ path, '-version' }, { text = true }):wait()
-  end)
-
-  if not ok or result.code ~= 0 then
-    return nil
-  end
-
-  return renderer.parse_java_version((result.stderr or '') .. (result.stdout or ''))
-end
-
 function M.java_has_compiler(path)
   local ok, result = pcall(function()
     return vim.system({ path, '--list-modules' }, { text = true }):wait()
@@ -156,7 +144,7 @@ function M.probe(config)
     nvim_supported = vim.fn.has('nvim-' .. M.MINIMUM_NVIM) == 1,
     windows = vim.fn.has('win32') == 1,
     java = java,
-    java_version = java and java_version_of(java) or nil,
+    java_version = java and renderer.java_version(java) or nil,
     java_compiler = java and M.java_has_compiler(java),
     kotlin_parser = kotlin_parser_available(),
     kotlin_parser_outdated = M.kotlin_parser_outdated(),

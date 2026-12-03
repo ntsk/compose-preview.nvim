@@ -5,6 +5,7 @@ local M = {}
 M.MINIMUM_JAVA_VERSION = 21
 M.MAIN_CLASS = 'com.android.tools.render.common.MainKt'
 M.DEFAULT_TIMEOUT_MS = 180000
+M.TIMEOUT_EXIT_CODE = 124
 
 function M.parse_java_version(output)
   local version = output:match('version%s+"([%d._]+)"')
@@ -20,11 +21,15 @@ function M.parse_java_version(output)
   return tonumber(version:match('^(%d+)'))
 end
 
-local function java_version_of(path)
-  local result = vim.system({ path, '-version' }, { text = true }):wait()
-  if result.code ~= 0 then
+function M.java_version(path)
+  local ok, result = pcall(function()
+    return vim.system({ path, '-version' }, { text = true }):wait()
+  end)
+
+  if not ok or result.code ~= 0 then
     return nil
   end
+
   return M.parse_java_version((result.stderr or '') .. (result.stdout or ''))
 end
 
@@ -46,7 +51,7 @@ function M.find_java()
 
   for _, candidate in ipairs(candidates) do
     if candidate == 'java' or vim.fn.executable(candidate) == 1 then
-      local version = java_version_of(candidate)
+      local version = M.java_version(candidate)
       if version and version >= M.MINIMUM_JAVA_VERSION then
         return candidate
       end
@@ -96,6 +101,10 @@ function M.render(opts, on_done)
         or nil
 
       if not raw then
+        if result.code == M.TIMEOUT_EXIT_CODE then
+          return on_done('rendering timed out')
+        end
+
         local detail = vim.trim((result.stderr or '') .. (result.stdout or ''))
         if detail == '' then
           detail = ('exit %d'):format(result.code)

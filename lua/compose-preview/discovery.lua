@@ -3,8 +3,6 @@ local renderer = require('compose-preview.renderer')
 
 local M = {}
 
-M.DEFAULT_TIMEOUT_MS = 60000
-
 function M.source()
   return vim.api.nvim_get_runtime_file('java/PreviewFinder.java', false)[1]
 end
@@ -185,7 +183,15 @@ function M.describe_missing(annotations)
   return ('no @Preview found in this file (%s did not resolve to a preview)'):format(table.concat(names, ', '))
 end
 
-local TIMEOUT_EXIT_CODE = 124
+local function describe_failure(java, result, detail)
+  if detail:find('jdk.compiler', 1, true) then
+    return ('preview discovery needs a JDK, and %s has no compiler'):format(java)
+  end
+  if result.code == renderer.TIMEOUT_EXIT_CODE then
+    return 'preview discovery timed out'
+  end
+  return ('preview discovery failed (exit %d)'):format(result.code)
+end
 
 function M.run(opts, on_done)
   if not opts.java then
@@ -218,19 +224,13 @@ function M.run(opts, on_done)
 
   local spawned, spawn_err = pcall(vim.system, cmd, {
     text = true,
-    timeout = opts.timeout or M.DEFAULT_TIMEOUT_MS,
+    timeout = opts.timeout or renderer.DEFAULT_TIMEOUT_MS,
   }, function(result)
     vim.schedule(function()
       if result.code ~= 0 or vim.fn.filereadable(opts.output_path) ~= 1 then
         local detail = vim.trim((result.stderr or '') .. (result.stdout or ''))
         log.error(('preview discovery exited %d\n%s'):format(result.code, detail))
-        if detail:find('jdk.compiler', 1, true) then
-          return on_done(('preview discovery needs a JDK, and %s has no compiler'):format(opts.java))
-        end
-        if result.code == TIMEOUT_EXIT_CODE then
-          return on_done('preview discovery timed out')
-        end
-        return on_done(('preview discovery failed (exit %d)'):format(result.code))
+        return on_done(describe_failure(opts.java, result, detail))
       end
 
       local discovered, err = M.parse(table.concat(vim.fn.readfile(opts.output_path), '\n'))
