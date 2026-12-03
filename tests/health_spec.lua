@@ -151,3 +151,24 @@ describe('health.java_has_compiler', function()
     assert.is_nil(health.java_has_compiler(fake_java('exit 1')))
   end)
 end)
+
+describe('health.probe', function()
+  local function fake_java(modules)
+    local dir = vim.fn.tempname()
+    vim.fn.mkdir(dir, 'p')
+    local path = dir .. '/java'
+    local script = ([[#!/bin/sh
+if [ "$1" = "--list-modules" ]; then printf '%s'; else echo 'openjdk version "21.0.2"' >&2; fi]]):format(modules)
+    vim.fn.writefile(vim.split(script, '\n'), path)
+    vim.fn.setfperm(path, 'rwxr-xr-x')
+    return path
+  end
+
+  it('reports a java without a compiler as such', function()
+    assert.is_false(health.probe({ java = fake_java('java.base@21.0.2\\n') }).java_compiler)
+  end)
+
+  it('reports a java with a compiler as such', function()
+    assert.is_true(health.probe({ java = fake_java('java.base@21.0.2\\njdk.compiler@21.0.2\\n') }).java_compiler)
+  end)
+end)

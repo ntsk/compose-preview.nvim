@@ -146,10 +146,6 @@ end
 function M.probe(config)
   config = config or {}
   local java = config.java or renderer.find_java()
-  local java_compiler
-  if java then
-    java_compiler = M.java_has_compiler(java)
-  end
   local executables = {}
 
   for _, name in ipairs(REQUIRED_EXECUTABLES) do
@@ -161,7 +157,7 @@ function M.probe(config)
     windows = vim.fn.has('win32') == 1,
     java = java,
     java_version = java and java_version_of(java) or nil,
-    java_compiler = java_compiler,
+    java_compiler = java and M.java_has_compiler(java),
     kotlin_parser = kotlin_parser_available(),
     kotlin_parser_outdated = M.kotlin_parser_outdated(),
     executables = executables,
