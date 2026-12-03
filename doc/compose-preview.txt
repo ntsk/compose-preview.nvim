@@ -148,7 +148,9 @@ cache_dir               string|nil, default nil
 
                                                     *compose-preview-timeout*
 timeout                 number, default 180000
-                        Milliseconds to wait for the renderer before giving up.
+                        Milliseconds to wait for the renderer before giving up,
+                        and for the step that expands multipreview
+                        annotations.
                         The renderer can hang, so this is a hard limit rather
                         than a formality.
 
@@ -186,7 +188,8 @@ from your own project resolves like any other value.
 
 This step only runs when a composable carries an annotation the plugin does
 not recognise, and it adds about half a second. It compiles a small helper on
-the fly, so `java` has to come from a JDK rather than a JRE.
+the fly, so `java` has to come from a JDK rather than a JRE. |:checkhealth|
+reports a `java` without a compiler.
 
 When no preview is found and such an annotation did not resolve to one, the
 error names it.

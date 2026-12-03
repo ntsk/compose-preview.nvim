@@ -238,6 +238,7 @@ function M.open(bufnr)
       request = discovery.request(info),
       request_path = job.discovery_request_path,
       output_path = job.discovery_path,
+      timeout = M.config.timeout,
     }, function(discovery_err, discovered)
       if discovery_err then
         if #job.previews == 0 then

@@ -44,6 +44,16 @@ function M.evaluate(env)
       ),
       'set the java option to an absolute path to a JDK 21+'
     )
+  elseif env.java_compiler == false then
+    add(
+      'java',
+      'warn',
+      ('Java %d at %s has no compiler, so project-defined multipreview annotations cannot be expanded'):format(
+        env.java_version,
+        env.java
+      ),
+      'use a JDK instead of a JRE, or set the java option to the java of a JDK'
+    )
   else
     add('java', 'ok', ('Java %d at %s'):format(env.java_version, env.java))
   end
@@ -96,6 +106,18 @@ local function java_version_of(path)
   return renderer.parse_java_version((result.stderr or '') .. (result.stdout or ''))
 end
 
+function M.java_has_compiler(path)
+  local ok, result = pcall(function()
+    return vim.system({ path, '--list-modules' }, { text = true }):wait()
+  end)
+
+  if not ok or result.code ~= 0 then
+    return nil
+  end
+
+  return ('\n' .. (result.stdout or '') .. '\n'):find('\njdk.compiler[@\n]') ~= nil
+end
+
 local function kotlin_parser_available()
   return pcall(vim.treesitter.get_string_parser, '', 'kotlin')
 end
@@ -135,6 +157,7 @@ function M.probe(config)
     windows = vim.fn.has('win32') == 1,
     java = java,
     java_version = java and java_version_of(java) or nil,
+    java_compiler = java and M.java_has_compiler(java),
     kotlin_parser = kotlin_parser_available(),
     kotlin_parser_outdated = M.kotlin_parser_outdated(),
     executables = executables,
