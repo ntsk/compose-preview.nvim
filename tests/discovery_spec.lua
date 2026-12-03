@@ -58,6 +58,33 @@ describe('discovery.parse', function()
     assert.are.same({}, discovery.parse('[]'))
   end)
 
+  it('returns the @PreviewParameter providers of each method next to the previews', function()
+    local discovered, method_params = discovery.parse([[
+[
+  {
+    "methodFqn": "com.example.FooKt.Greeting",
+    "previews": [{}],
+    "parameters": [{"provider": "com.example.NameProvider", "limit": "2"}]
+  },
+  {"methodFqn": "com.example.FooKt.Other", "previews": [{}], "parameters": []},
+  {"methodFqn": "com.example.FooKt.Plain", "previews": [{}]}
+]
+]])
+
+    assert.are.equal(1, #discovered['com.example.FooKt.Greeting'])
+    assert.are.same({
+      ['com.example.FooKt.Greeting'] = { { provider = 'com.example.NameProvider', limit = '2' } },
+    }, method_params)
+  end)
+
+  it('leaves out parameters that name no provider', function()
+    local _, method_params = discovery.parse(
+      '[{"methodFqn": "a.FooKt.Bar", "previews": [{}], "parameters": [{"limit": "2"}, {"provider": "a.P"}]}]'
+    )
+
+    assert.are.same({ ['a.FooKt.Bar'] = { { provider = 'a.P' } } }, method_params)
+  end)
+
   it('returns nil and an error when an entry has no method', function()
     local discovered, err = discovery.parse('[{"previews": [{}]}]')
 
@@ -279,6 +306,147 @@ describe('discovery.merge', function()
   end)
 end)
 
+describe('discovery.needed', function()
+  it('is not needed when the scan read everything', function()
+    assert.is_false(discovery.needed({ previews = { {} }, unresolved = {}, incomplete = false }))
+  end)
+
+  it('is needed for an annotation the scanner does not know', function()
+    assert.is_true(discovery.needed({ previews = {}, unresolved = { {} }, incomplete = false }))
+  end)
+
+  it('is needed when the file could not be parsed completely', function()
+    assert.is_true(discovery.needed({ previews = { {} }, unresolved = {}, incomplete = true }))
+  end)
+end)
+
+describe('discovery.merge for an incomplete scan', function()
+  local function source_preview(name, line, params)
+    return {
+      name = name,
+      method_fqn = 'com.example.FooKt.' .. name,
+      line = line,
+      params = params or {},
+      method_params = {},
+    }
+  end
+
+  local function inspection(fields)
+    return vim.tbl_extend('force', {
+      previews = {},
+      unresolved = {},
+      incomplete = true,
+      class_fqn = 'com.example.FooKt',
+      declared = {},
+    }, fields or {})
+  end
+
+  it('adds the previews of functions the scanner could not see', function()
+    local previews = discovery.merge(inspection({ declared = { ButtonPreview = 16 } }), {
+      ['com.example.FooKt.ButtonPreview'] = { { name = 'Light' }, { name = 'Dark', uiMode = '32' } },
+    })
+
+    assert.are.same({
+      {
+        name = 'ButtonPreview',
+        method_fqn = 'com.example.FooKt.ButtonPreview',
+        line = 16,
+        params = { name = 'Light' },
+        method_params = {},
+      },
+      {
+        name = 'ButtonPreview',
+        method_fqn = 'com.example.FooKt.ButtonPreview',
+        line = 16,
+        params = { name = 'Dark', uiMode = '32' },
+        method_params = {},
+      },
+    }, previews)
+  end)
+
+  it('takes their @PreviewParameter providers from the compiled classes', function()
+    local previews = discovery.merge(
+      inspection({ declared = { NamesPreview = 30 } }),
+      { ['com.example.FooKt.NamesPreview'] = { {} } },
+      { ['com.example.FooKt.NamesPreview'] = { { provider = 'com.example.NameProvider' } } }
+    )
+
+    assert.are.same({ { provider = 'com.example.NameProvider' } }, previews[1].method_params)
+  end)
+
+  it('leaves the previews of other files alone', function()
+    local previews = discovery.merge(inspection(), {
+      ['com.example.BarKt.Elsewhere'] = { {} },
+      ['com.example.FooKtx.Lookalike'] = { {} },
+      ['com.example.FooKt.Companion.Nested'] = { {} },
+    })
+
+    assert.are.same({}, previews)
+  end)
+
+  it('does not repeat a function the scanner did see', function()
+    local seen = source_preview('BeforePreview', 5, { name = 'Before' })
+
+    local previews = discovery.merge(inspection({ previews = { seen }, declared = { BeforePreview = 5 } }), {
+      ['com.example.FooKt.BeforePreview'] = { { name = 'Before' } },
+    })
+
+    assert.are.same({ seen }, previews)
+  end)
+
+  it('puts them in source order among the functions the scanner saw', function()
+    local previews = discovery.merge(
+      inspection({
+        previews = { source_preview('Second', 10, { name = 'B' }) },
+        declared = { First = 2, Second = 10, Third = 20 },
+      }),
+      {
+        ['com.example.FooKt.Third'] = { { name = 'C' } },
+        ['com.example.FooKt.First'] = { { name = 'A' } },
+      }
+    )
+
+    local names = vim.tbl_map(function(preview)
+      return preview.params.name
+    end, previews)
+    assert.are.same({ 'A', 'B', 'C' }, names)
+  end)
+
+  it('puts functions whose line is unknown last, by name', function()
+    local previews = discovery.merge(
+      inspection({ previews = { source_preview('Seen', 10, { name = 'Seen' }) } }),
+      {
+        ['com.example.FooKt.Zeta'] = { { name = 'Z' } },
+        ['com.example.FooKt.Alpha'] = { { name = 'A' } },
+      }
+    )
+
+    local names = vim.tbl_map(function(preview)
+      return preview.params.name
+    end, previews)
+    assert.are.same({ 'Seen', 'A', 'Z' }, names)
+    assert.is_nil(previews[2].line)
+  end)
+
+  it('adds nothing when the scan was complete', function()
+    local previews = discovery.merge(inspection({ incomplete = false }), {
+      ['com.example.FooKt.ButtonPreview'] = { {} },
+    })
+
+    assert.are.same({}, previews)
+  end)
+
+  it('matches a file without a package', function()
+    local previews = discovery.merge(inspection({ class_fqn = 'FooKt' }), {
+      ['FooKt.ButtonPreview'] = { {} },
+      ['com.example.FooKt.Other'] = { {} },
+    })
+
+    assert.are.equal(1, #previews)
+    assert.are.equal('FooKt.ButtonPreview', previews[1].method_fqn)
+  end)
+end)
+
 describe('discovery.describe_missing', function()
   it('is the plain message when nothing was unknown', function()
     assert.are.equal('no @Preview found in this file', discovery.describe_missing({}))
@@ -290,6 +458,19 @@ describe('discovery.describe_missing', function()
     assert.is_truthy(message:find('no @Preview found in this file', 1, true))
     assert.is_truthy(message:find('@Alpha', 1, true))
     assert.is_truthy(message:find('@Zeta', 1, true))
+  end)
+  it('says so when the file could not be parsed completely', function()
+    local message = discovery.describe_missing({}, true)
+
+    assert.is_truthy(message:find('no @Preview found in this file', 1, true))
+    assert.is_truthy(message:find('could not be parsed completely', 1, true))
+  end)
+
+  it('names the annotations as well when the file could not be parsed completely', function()
+    local message = discovery.describe_missing({ 'Alpha' }, true)
+
+    assert.is_truthy(message:find('@Alpha', 1, true))
+    assert.is_truthy(message:find('could not be parsed completely', 1, true))
   end)
 end)
 
@@ -340,6 +521,24 @@ describe('discovery.run', function()
     assert.are.same({ { name = 'Light' } }, discovered['a.FooKt.Bar'])
     local request = vim.json.decode(table.concat(vim.fn.readfile(dir .. '/work/discovery-request.json.seen'), '\n'))
     assert.are.same({ '/work/classes' }, request.classDirectories)
+  end)
+
+  it('returns the @PreviewParameter providers the finder wrote', function()
+    local dir = tmpdir()
+    local java = fake_java(
+      dir,
+      [[printf '[{"methodFqn":"a.FooKt.Bar","previews":[{}],"parameters":[{"provider":"a.P"}]}]' > "$5"]]
+    )
+
+    local done, method_params
+    discovery.run(opts(dir, java), function(_, _, result)
+      done, method_params = true, result
+    end)
+    vim.wait(5000, function()
+      return done
+    end, 10)
+
+    assert.are.same({ ['a.FooKt.Bar'] = { { provider = 'a.P' } } }, method_params)
   end)
 
   it('fails when the finder exits with an error', function()

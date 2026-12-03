@@ -583,3 +583,91 @@ fun Greeting(@PreviewParameter(NameProvider::class) name: String) {
     assert.are.same({ { provider = 'com.example.NameProvider' } }, inspection.unresolved[1].method_params)
   end)
 end)
+
+describe('scanner.inspect on a file the parser cannot read completely', function()
+  local unparseable = [[
+package com.example
+
+@Preview
+@Composable
+fun BeforePreview() {
+}
+
+@Composable
+fun Button(
+    leadingIcon: @Composable (() -> Unit)? = null,
+) {
+}
+
+class Holder {
+    fun Member() {
+    }
+}
+
+@Preview
+@Composable
+private fun ButtonPreview() {
+}
+
+@Preview
+@Composable
+fun <T> GenericPreview() {
+}
+]]
+
+  it('says the scan is incomplete', function()
+    local inspection = scanner.inspect(unparseable, 'Foo.kt')
+
+    assert.is_true(inspection.incomplete)
+  end)
+
+  it('says the scan is complete when the file parses', function()
+    local inspection = scanner.inspect(
+      [[
+package com.example
+
+@Preview
+@Composable
+fun Greeting() {
+}
+]],
+      'Foo.kt'
+    )
+
+    assert.is_false(inspection.incomplete)
+    assert.are.same({}, inspection.declared)
+  end)
+
+  it('names the class the functions of the file compile into', function()
+    assert.are.equal('com.example.FooKt', scanner.inspect(unparseable, 'Foo.kt').class_fqn)
+    assert.are.equal('FooKt', scanner.inspect('fun Greeting() {}\n', 'Foo.kt').class_fqn)
+  end)
+
+  it('finds the line of every top-level function in the text', function()
+    local inspection = scanner.inspect(unparseable, 'Foo.kt')
+
+    assert.are.same({
+      BeforePreview = 5,
+      Button = 9,
+      ButtonPreview = 21,
+      GenericPreview = 26,
+    }, inspection.declared)
+  end)
+
+  it('keeps the first line when a name is declared twice', function()
+    local inspection = scanner.inspect(
+      [[
+fun Card() {
+}
+
+val broken = = )
+
+fun Card(name: String) {
+}
+]],
+      'Foo.kt'
+    )
+
+    assert.are.same({ Card = 1 }, inspection.declared)
+  end)
+end)
