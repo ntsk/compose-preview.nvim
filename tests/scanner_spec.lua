@@ -585,6 +585,9 @@ fun Greeting(@PreviewParameter(NameProvider::class) name: String) {
 end)
 
 describe('scanner.inspect on a file the parser cannot read completely', function()
+  -- The brace that is never closed turns every function after it into a local
+  -- one, whichever grammar reads it. The construct that does this in practice,
+  -- a parameter typed `@Composable (() -> Unit)?`, only trips some grammars.
   local unparseable = [[
 package com.example
 
@@ -593,15 +596,14 @@ package com.example
 fun BeforePreview() {
 }
 
-@Composable
-fun Button(
-    leadingIcon: @Composable (() -> Unit)? = null,
-) {
-}
-
 class Holder {
     fun Member() {
     }
+}
+
+@Composable
+fun Button() {
+    if (true) {
 }
 
 @Preview
@@ -615,9 +617,10 @@ fun <T> GenericPreview() {
 }
 ]]
 
-  it('says the scan is incomplete', function()
+  it('says the scan is incomplete when a function is missing from the tree', function()
     local inspection = scanner.inspect(unparseable, 'Foo.kt')
 
+    assert.are.equal(1, #inspection.previews)
     assert.is_true(inspection.incomplete)
   end)
 
@@ -638,6 +641,30 @@ fun Greeting() {
     assert.are.same({}, inspection.declared)
   end)
 
+  it('trusts the scan when a syntax error hides no function', function()
+    local inspection = scanner.inspect(
+      [[
+package com.example
+
+@Composable
+fun Theme(content: @Composable () -> Unit) {
+}
+
+val broken = = 1
+
+@Preview
+@Composable
+fun Greeting() {
+}
+]],
+      'Foo.kt'
+    )
+
+    assert.are.equal(1, #inspection.previews)
+    assert.is_false(inspection.incomplete)
+    assert.are.same({}, inspection.declared)
+  end)
+
   it('names the class the functions of the file compile into', function()
     assert.are.equal('com.example.FooKt', scanner.inspect(unparseable, 'Foo.kt').class_fqn)
     assert.are.equal('FooKt', scanner.inspect('fun Greeting() {}\n', 'Foo.kt').class_fqn)
@@ -648,9 +675,9 @@ fun Greeting() {
 
     assert.are.same({
       BeforePreview = 5,
-      Button = 9,
-      ButtonPreview = 21,
-      GenericPreview = 26,
+      Button = 14,
+      ButtonPreview = 20,
+      GenericPreview = 25,
     }, inspection.declared)
   end)
 
@@ -658,9 +685,8 @@ fun Greeting() {
     local inspection = scanner.inspect(
       [[
 fun Card() {
+    if (true) {
 }
-
-val broken = = )
 
 fun Card(name: String) {
 }
@@ -668,6 +694,7 @@ fun Card(name: String) {
       'Foo.kt'
     )
 
+    assert.is_true(inspection.incomplete)
     assert.are.same({ Card = 1 }, inspection.declared)
   end)
 end)
