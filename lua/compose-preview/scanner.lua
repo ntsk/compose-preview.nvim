@@ -308,6 +308,24 @@ local function file_class_name(filename)
   return stem:sub(1, 1):upper() .. stem:sub(2) .. 'Kt'
 end
 
+local function jvm_name(root, source)
+  for annotation in children(root, 'file_annotation') do
+    for invocation in children(annotation, 'constructor_invocation') do
+      local type_node = child(invocation, 'user_type')
+      local arguments = child(invocation, 'value_arguments')
+      local argument = arguments and child(arguments, 'value_argument')
+      local literal = argument and child(argument, 'string_literal')
+
+      if literal and type_node and last_type_identifier(type_node, source) == 'JvmName' then
+        local name = argument_value(literal, source)
+        if name ~= '' then
+          return name
+        end
+      end
+    end
+  end
+end
+
 function M.inspect(source, filename, language)
   language = language or 'kotlin'
 
@@ -319,7 +337,7 @@ function M.inspect(source, filename, language)
   local root = parser:parse()[1]:root()
 
   local prefix = package_name(root, source)
-  local class_name = file_class_name(filename)
+  local class_name = jvm_name(root, source) or file_class_name(filename)
   local qualifier = prefix and (prefix .. '.' .. class_name) or class_name
   local context = { package = prefix, imports = imports(root, source) }
 
