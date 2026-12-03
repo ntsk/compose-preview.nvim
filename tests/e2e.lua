@@ -64,6 +64,15 @@ local CASES = {
     },
   },
   { file = 'sample/flavored/src/main/java/com/example/flavored/EnvironmentBadge.kt', previews = 2 },
+  {
+    file = 'sample/shared/src/commonMain/kotlin/com/example/shared/SharedBadge.kt',
+    previews = 3,
+    screenshots = {
+      { 'SharedBadgePreview', { name = 'Shared' } },
+      { 'SharedBadgePreview', { name = 'Light' } },
+      { 'SharedBadgePreview', { name = 'Dark', uiMode = '33' } },
+    },
+  },
 }
 
 local root = vim.fn.fnamemodify(vim.fn.resolve(debug.getinfo(1, 'S').source:sub(2)), ':p:h:h')
