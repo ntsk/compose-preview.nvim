@@ -48,7 +48,15 @@ function M.evaluate(env)
     add('java', 'ok', ('Java %d at %s'):format(env.java_version, env.java))
   end
 
-  if env.kotlin_parser then
+  if env.kotlin_parser and env.kotlin_parser_outdated then
+    add(
+      'treesitter',
+      'warn',
+      'the kotlin parser loses the functions after a parameter typed `@Composable (() -> Unit)?`, '
+        .. 'so their previews are not found',
+      'update the kotlin parser, for example with `:TSUpdate kotlin` when nvim-treesitter manages it'
+    )
+  elseif env.kotlin_parser then
     add('treesitter', 'ok', 'the kotlin parser is available')
   else
     add(
@@ -92,6 +100,27 @@ local function kotlin_parser_available()
   return pcall(vim.treesitter.get_string_parser, '', 'kotlin')
 end
 
+-- Grammars from before https://github.com/fwcd/tree-sitter-kotlin/pull/294 lose
+-- every function after a parameter of this type. A parser carries no version to
+-- compare, so the check is whether it still finds the second function.
+local OPTIONAL_SLOT = 'fun a(b: @Composable (() -> Unit)? = null) {}\nfun c() {}\n'
+
+function M.kotlin_parser_outdated()
+  local ok, parser = pcall(vim.treesitter.get_string_parser, OPTIONAL_SLOT, 'kotlin')
+  if not ok then
+    return false
+  end
+
+  local functions = 0
+  for child in parser:parse()[1]:root():iter_children() do
+    if child:type() == 'function_declaration' then
+      functions = functions + 1
+    end
+  end
+
+  return functions < 2
+end
+
 function M.probe(config)
   config = config or {}
   local java = config.java or renderer.find_java()
@@ -107,6 +136,7 @@ function M.probe(config)
     java = java,
     java_version = java and java_version_of(java) or nil,
     kotlin_parser = kotlin_parser_available(),
+    kotlin_parser_outdated = M.kotlin_parser_outdated(),
     executables = executables,
     toolchain_installed = toolchain.is_installed({ cache_dir = config.cache_dir }),
     cache_dir = toolchain.paths({ cache_dir = config.cache_dir }).cache_dir,

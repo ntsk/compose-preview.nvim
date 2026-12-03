@@ -7,6 +7,7 @@ local function env(overrides)
     java = '/jdk21/bin/java',
     java_version = 21,
     kotlin_parser = true,
+    kotlin_parser_outdated = false,
     executables = { curl = true, unzip = true },
     toolchain_installed = true,
     cache_dir = '/cache',
@@ -61,6 +62,20 @@ describe('health.evaluate', function()
     assert.is_string(result.advice)
   end)
 
+  it('warns when the kotlin parser is outdated', function()
+    local result = by_name(health.evaluate(env({ kotlin_parser_outdated = true })))['treesitter']
+
+    assert.are.equal('warn', result.status)
+    assert.is_truthy(result.message:find('@Composable (() -> Unit)?', 1, true))
+    assert.is_truthy(result.advice:find('update', 1, true))
+  end)
+
+  it('does not call a missing kotlin parser outdated', function()
+    local result = by_name(health.evaluate(env({ kotlin_parser = false, kotlin_parser_outdated = true })))['treesitter']
+
+    assert.are.equal('error', result.status)
+  end)
+
   it('errors when a required executable is missing', function()
     local result = by_name(health.evaluate(env({ executables = { curl = false, unzip = true } }))).curl
 
@@ -85,5 +100,11 @@ describe('health.evaluate', function()
 
     assert.are.equal('ok', result.status)
     assert.is_truthy(result.message:find('download', 1, true))
+  end)
+end)
+
+describe('health.kotlin_parser_outdated', function()
+  it('accepts a parser built from the current grammar', function()
+    assert.is_false(health.kotlin_parser_outdated())
   end)
 end)

@@ -260,6 +260,12 @@ Run |:checkhealth| compose-preview first. It reports the Neovim version, the
 Java version actually found, the treesitter parser, the external tools, and
 whether the toolchain has been downloaded.
 
+If previews are missing from a file that declares a parameter typed
+`@Composable (() -> Unit)?`, the `kotlin` treesitter parser is outdated: older
+revisions of the grammar lose the functions after such a parameter.
+|:checkhealth| reports it. Update the parser, for example with
+`:TSUpdate kotlin` when nvim-treesitter manages it.
+
 |:ComposePreviewLog| opens the log. It records every step, the exact Gradle
 command that ran, and the complete Gradle output when a build fails.
 Notifications only carry the first error line, so the log is where to look.
