@@ -82,3 +82,52 @@ describe('renderer.render', function()
     assert.is_string(received_err)
   end)
 end)
+
+describe('renderer.render with a java that never finishes', function()
+  it('says the render timed out', function()
+    local dir = vim.fn.tempname()
+    vim.fn.mkdir(dir, 'p')
+    local java = dir .. '/java'
+    vim.fn.writefile({ '#!/bin/sh', 'exec sleep 5' }, java)
+    vim.fn.setfperm(java, 'rwxr-xr-x')
+
+    local done, received_err = false, nil
+    renderer.render({
+      java = java,
+      classpath = '/cache/renderer.jar',
+      settings_path = dir .. '/settings.json',
+      results_path = dir .. '/results.json',
+      timeout = 200,
+    }, function(err)
+      done, received_err = true, err
+    end)
+    vim.wait(5000, function()
+      return done
+    end)
+
+    assert.is_truthy(received_err:find('timed out', 1, true))
+  end)
+end)
+
+describe('renderer.java_version', function()
+  local function fake_java(script)
+    local dir = vim.fn.tempname()
+    vim.fn.mkdir(dir, 'p')
+    local path = dir .. '/java'
+    vim.fn.writefile(vim.split('#!/bin/sh\n' .. script, '\n'), path)
+    vim.fn.setfperm(path, 'rwxr-xr-x')
+    return path
+  end
+
+  it('reads the version java reports', function()
+    assert.are.equal(21, renderer.java_version(fake_java([[echo 'openjdk version "21.0.2" 2024-01-16' >&2]])))
+  end)
+
+  it('returns nil when java fails', function()
+    assert.is_nil(renderer.java_version(fake_java('exit 1')))
+  end)
+
+  it('returns nil instead of raising when java cannot be started', function()
+    assert.is_nil(renderer.java_version('/nonexistent/java'))
+  end)
+end)
