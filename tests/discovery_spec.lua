@@ -351,6 +351,31 @@ describe('discovery.run', function()
     assert.is_nil(discovered)
   end)
 
+  it('says a JDK is needed when java cannot compile the finder', function()
+    local dir = tmpdir()
+    local java = fake_java(
+      dir,
+      [[echo 'Exception in thread "main" java.lang.InternalError: Module jdk.compiler not in boot Layer' >&2; exit 1]]
+    )
+
+    local err, discovered = run(opts(dir, java))
+
+    assert.is_truthy(err:find('JDK', 1, true))
+    assert.is_truthy(err:find(java, 1, true))
+    assert.is_nil(discovered)
+  end)
+
+  it('says so when the finder runs out of time', function()
+    local dir = tmpdir()
+    local options = opts(dir, fake_java(dir, 'exec sleep 5'))
+    options.timeout = 200
+
+    local err, discovered = run(options)
+
+    assert.is_truthy(err:find('timed out', 1, true))
+    assert.is_nil(discovered)
+  end)
+
   it('does not accept output left behind by an earlier run', function()
     local dir = tmpdir()
     vim.fn.mkdir(dir .. '/work', 'p')

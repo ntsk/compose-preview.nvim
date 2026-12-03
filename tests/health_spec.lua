@@ -6,6 +6,7 @@ local function env(overrides)
     windows = false,
     java = '/jdk21/bin/java',
     java_version = 21,
+    java_compiler = true,
     kotlin_parser = true,
     kotlin_parser_outdated = false,
     executables = { curl = true, unzip = true },
@@ -53,6 +54,21 @@ describe('health.evaluate', function()
     assert.are.equal('error', result.status)
     assert.is_truthy(result.message:find('17', 1, true))
     assert.is_truthy(result.message:find('21', 1, true))
+  end)
+
+  it('warns when java comes without a compiler', function()
+    local result = by_name(health.evaluate(env({ java_compiler = false }))).java
+
+    assert.are.equal('warn', result.status)
+    assert.is_truthy(result.message:find('multipreview', 1, true))
+    assert.is_truthy(result.advice:find('JDK', 1, true))
+  end)
+
+  it('does not warn when it could not tell whether java has a compiler', function()
+    local unknown = env()
+    unknown.java_compiler = nil
+
+    assert.are.equal('ok', by_name(health.evaluate(unknown)).java.status)
   end)
 
   it('errors when the kotlin parser is missing', function()
@@ -106,5 +122,32 @@ end)
 describe('health.kotlin_parser_outdated', function()
   it('accepts a parser built from the current grammar', function()
     assert.is_false(health.kotlin_parser_outdated())
+  end)
+end)
+
+describe('health.java_has_compiler', function()
+  local function fake_java(script)
+    local dir = vim.fn.tempname()
+    vim.fn.mkdir(dir, 'p')
+    local path = dir .. '/java'
+    vim.fn.writefile(vim.split('#!/bin/sh\n' .. script, '\n'), path)
+    vim.fn.setfperm(path, 'rwxr-xr-x')
+    return path
+  end
+
+  it('finds the compiler module of a JDK', function()
+    local java = fake_java([[printf 'java.base@21.0.2\njava.compiler@21.0.2\njdk.compiler@21.0.2\n']])
+
+    assert.is_true(health.java_has_compiler(java))
+  end)
+
+  it('misses it in a JRE', function()
+    local java = fake_java([[printf 'java.base@21.0.2\njava.compiler@21.0.2\n']])
+
+    assert.is_false(health.java_has_compiler(java))
+  end)
+
+  it('cannot tell when java does not list its modules', function()
+    assert.is_nil(health.java_has_compiler(fake_java('exit 1')))
   end)
 end)
