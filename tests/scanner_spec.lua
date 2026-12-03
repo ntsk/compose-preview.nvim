@@ -647,3 +647,123 @@ fun Greeting() {
     assert.are.equal('com.example.Previews.Greeting', scanner.inspect(src, 'Foo.kt').unresolved[1].method_fqn)
   end)
 end)
+
+describe('scanner.inspect on annotations in brackets', function()
+  local function inspect(annotations)
+    return scanner.inspect('package com.example\n\n' .. annotations .. '\nfun Greeting() {\n}\n', 'Foo.kt')
+  end
+
+  it('reports an unknown annotation written before Composable', function()
+    local inspection = inspect('@[ThemePreviews Composable]')
+
+    assert.are.same({ 'ThemePreviews' }, inspection.unresolved[1].annotations)
+  end)
+
+  it('reports an unknown annotation written after Composable', function()
+    local inspection = inspect('@[Composable ThemePreviews]')
+
+    assert.are.same({ 'ThemePreviews' }, inspection.unresolved[1].annotations)
+  end)
+
+  it('reads a preview written after Composable', function()
+    local inspection = inspect('@[Composable Preview(name = "Bracketed")]')
+
+    assert.are.same(
+      { { name = 'Bracketed' } },
+      vim.tbl_map(function(preview)
+        return preview.params
+      end, inspection.previews)
+    )
+    assert.are.same({}, inspection.unresolved)
+  end)
+
+  it('reads every preview in the brackets', function()
+    local inspection = inspect('@[Preview(name = "First") PreviewLightDark Composable]')
+
+    assert.are.same(
+      { 'First', 'Light', 'Dark' },
+      vim.tbl_map(function(preview)
+        return preview.params.name
+      end, inspection.previews)
+    )
+  end)
+
+  it('does not take a function for composable without Composable in the brackets', function()
+    local inspection = inspect('@[ThemePreviews Stable]')
+
+    assert.are.same({}, inspection.unresolved)
+  end)
+end)
+
+describe('scanner.inspect on aliased and qualified annotations', function()
+  local function inspect(imports, annotations, parameters)
+    local src = ('package com.example\n\n%s\n\n%s\nfun Greeting(%s) {\n}\n'):format(
+      imports,
+      annotations,
+      parameters or ''
+    )
+    return scanner.inspect(src, 'Foo.kt')
+  end
+
+  it('ignores an alias of an annotation from a package that holds no previews', function()
+    local inspection = inspect('import androidx.annotation.RestrictTo as R', '@R(R.Scope.LIBRARY)\n@Composable')
+
+    assert.are.same({}, inspection.unresolved)
+  end)
+
+  it('ignores an alias of an annotation that is never a preview', function()
+    local inspection = inspect('import com.example.annotations.Stable as S', '@S\n@Composable')
+
+    assert.are.same({}, inspection.unresolved)
+  end)
+
+  it('reports a multipreview whose alias looks like an annotation that is never a preview', function()
+    local inspection = inspect('import com.example.previews.ThemePreviews as Keep', '@Keep\n@Composable')
+
+    assert.are.same({ 'Keep' }, inspection.unresolved[1].annotations)
+  end)
+
+  it('reads a preview through an alias', function()
+    local inspection =
+      inspect('import androidx.compose.ui.tooling.preview.Preview as P', '@P(name = "Aliased")\n@Composable')
+
+    assert.are.same({ name = 'Aliased' }, inspection.previews[1].params)
+    assert.are.same({}, inspection.unresolved)
+  end)
+
+  it('expands a built-in multipreview through an alias', function()
+    local inspection =
+      inspect('import androidx.compose.ui.tooling.preview.PreviewLightDark as LightDark', '@LightDark\n@Composable')
+
+    assert.are.equal(2, #inspection.previews)
+    assert.are.same({}, inspection.unresolved)
+  end)
+
+  it('recognises Composable through an alias', function()
+    local inspection = inspect('import androidx.compose.runtime.Composable as C', '@ThemePreviews\n@C')
+
+    assert.are.same({ 'ThemePreviews' }, inspection.unresolved[1].annotations)
+  end)
+
+  it('ignores a qualified annotation from a package that holds no previews', function()
+    local inspection = inspect('', '@androidx.annotation.RestrictTo(RestrictTo.Scope.LIBRARY)\n@Composable')
+
+    assert.are.same({}, inspection.unresolved)
+  end)
+
+  it('does not take the package of a star import for an imported name', function()
+    local inspection = inspect('import androidx.annotation.*', '@annotation\n@Composable')
+
+    assert.are.same({ 'annotation' }, inspection.unresolved[1].annotations)
+  end)
+
+  it('resolves a @PreviewParameter provider through an alias', function()
+    local inspection = inspect(
+      'import com.example.provider.MyProvider as Names',
+      '@Preview\n@Composable',
+      '@PreviewParameter(Names::class) name: String'
+    )
+
+    assert.are.same({ { provider = 'com.example.provider.MyProvider' } }, inspection.previews[1].method_params)
+  end)
+end)
