@@ -100,6 +100,9 @@ local function kotlin_parser_available()
   return pcall(vim.treesitter.get_string_parser, '', 'kotlin')
 end
 
+-- Grammars from before https://github.com/fwcd/tree-sitter-kotlin/pull/294 lose
+-- every function after a parameter of this type. A parser carries no version to
+-- compare, so the check is whether it still finds the second function.
 local OPTIONAL_SLOT = 'fun a(b: @Composable (() -> Unit)? = null) {}\nfun c() {}\n'
 
 function M.kotlin_parser_outdated()
