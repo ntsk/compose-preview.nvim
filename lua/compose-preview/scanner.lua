@@ -162,6 +162,7 @@ end
 local function preview_annotations(declaration, source, imports)
   local found = {}
   local unknown = {}
+  local slots = {}
   local composable = false
 
   for modifiers in children(declaration, 'modifiers') do
@@ -171,17 +172,26 @@ local function preview_annotations(declaration, source, imports)
 
       if name == 'Preview' then
         table.insert(found, parse_arguments(value_arguments, source))
+        table.insert(slots, { preview = #found })
       elseif name == 'Composable' then
         composable = true
       elseif expanded then
-        vim.list_extend(found, expanded)
+        for _, params in ipairs(expanded) do
+          table.insert(found, params)
+          table.insert(slots, { preview = #found })
+        end
       elseif name and may_be_a_preview(name, imports) then
         table.insert(unknown, name)
+        table.insert(slots, { unknown = true })
       end
     end
   end
 
-  return found, composable and unknown or {}
+  if not composable then
+    return found, {}, {}
+  end
+
+  return found, unknown, #unknown > 0 and slots or {}
 end
 
 local function function_name_node(declaration)
@@ -323,7 +333,7 @@ function M.inspect(source, filename, language)
       local method_fqn = qualifier .. '.' .. name
       local line = name_node:start() + 1
       local parameters = method_params(declaration, source, context)
-      local found, unknown = preview_annotations(declaration, source, context.imports)
+      local found, unknown, slots = preview_annotations(declaration, source, context.imports)
 
       for _, params in ipairs(found) do
         table.insert(previews, {
@@ -341,6 +351,7 @@ function M.inspect(source, filename, language)
           method_fqn = method_fqn,
           line = line,
           annotations = unknown,
+          slots = slots,
           method_params = parameters,
         })
       end

@@ -369,6 +369,7 @@ fun Greeting() {
         method_fqn = 'com.example.FooKt.Greeting',
         line = 5,
         annotations = { 'ThemePreviews' },
+        slots = { { unknown = true } },
         method_params = {},
       },
     }, inspection.unresolved)
@@ -385,6 +386,7 @@ fun Greeting() {
     local inspection = scanner.inspect(src, 'Foo.kt')
 
     assert.are.same({ 'ThemePreviews', 'DevicePreviews' }, inspection.unresolved[1].annotations)
+    assert.are.same({ { unknown = true }, { unknown = true } }, inspection.unresolved[1].slots)
   end)
 
   it('uses the simple name of a qualified annotation', function()
@@ -412,6 +414,38 @@ fun Greeting() {
     assert.are.equal(1, #inspection.previews)
     assert.are.equal('Default', inspection.previews[1].params.name)
     assert.are.same({ 'ThemePreviews' }, inspection.unresolved[1].annotations)
+    assert.are.same({ { preview = 1 }, { unknown = true } }, inspection.unresolved[1].slots)
+  end)
+
+  it('records an unknown annotation before a resolved preview', function()
+    local src = [[
+@ThemePreviews
+@Preview(name = "Direct")
+@Composable
+fun Greeting() {
+}
+]]
+    local inspection = scanner.inspect(src, 'Foo.kt')
+
+    assert.are.same({ { unknown = true }, { preview = 1 } }, inspection.unresolved[1].slots)
+  end)
+
+  it('counts each expanded multipreview preview in the slots', function()
+    local src = [[
+@PreviewLightDark
+@ThemePreviews
+@Composable
+fun Greeting() {
+}
+]]
+    local inspection = scanner.inspect(src, 'Foo.kt')
+
+    assert.are.equal(2, #inspection.previews)
+    assert.are.same({
+      { preview = 1 },
+      { preview = 2 },
+      { unknown = true },
+    }, inspection.unresolved[1].slots)
   end)
 
   it('ignores annotations that are never previews', function()
