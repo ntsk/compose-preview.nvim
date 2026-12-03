@@ -583,3 +583,67 @@ fun Greeting(@PreviewParameter(NameProvider::class) name: String) {
     assert.are.same({ { provider = 'com.example.NameProvider' } }, inspection.unresolved[1].method_params)
   end)
 end)
+
+describe('scanner.inspect on a file with @file:JvmName', function()
+  local function fqn_of(header)
+    local src = header .. [[
+
+package com.example
+
+@Preview
+@Composable
+fun Greeting() {
+}
+]]
+    return scanner.scan(src, 'Foo.kt')[1].method_fqn
+  end
+
+  it('uses the name for the class', function()
+    assert.are.equal('com.example.Previews.Greeting', fqn_of('@file:JvmName("Previews")'))
+  end)
+
+  it('reads a fully qualified annotation with a named argument', function()
+    assert.are.equal('com.example.Previews.Greeting', fqn_of('@file:kotlin.jvm.JvmName(name = "Previews")'))
+  end)
+
+  it('reads the annotation from a bracketed list', function()
+    assert.are.equal('com.example.Previews.Greeting', fqn_of('@file:[JvmName("Previews") JvmMultifileClass]'))
+  end)
+
+  it('reads the annotation among other file annotations', function()
+    assert.are.equal(
+      'com.example.Previews.Greeting',
+      fqn_of('@file:Suppress("unused")\n@file:JvmName("Previews")\n@file:OptIn(Experimental::class)')
+    )
+  end)
+
+  it('keeps the file name for other file annotations', function()
+    assert.are.equal('com.example.FooKt.Greeting', fqn_of('@file:Suppress("JvmName")'))
+  end)
+
+  it('uses the name without a package', function()
+    local src = [[
+@file:JvmName("Previews")
+
+@Preview
+@Composable
+fun Greeting() {
+}
+]]
+    assert.are.equal('Previews.Greeting', scanner.scan(src, 'Foo.kt')[1].method_fqn)
+  end)
+
+  it('uses the name for a composable whose annotation it does not know', function()
+    local src = [[
+@file:JvmName("Previews")
+
+package com.example
+
+@ThemePreviews
+@Composable
+fun Greeting() {
+}
+]]
+    assert.are.equal('com.example.Previews.Greeting', scanner.inspect(src, 'Foo.kt').unresolved[1].method_fqn)
+  end)
+end)
