@@ -185,6 +185,8 @@ function M.describe_missing(annotations)
   return ('no @Preview found in this file (%s did not resolve to a preview)'):format(table.concat(names, ', '))
 end
 
+local TIMEOUT_EXIT_CODE = 124
+
 function M.run(opts, on_done)
   if not opts.java then
     return vim.schedule(function()
@@ -222,6 +224,12 @@ function M.run(opts, on_done)
       if result.code ~= 0 or vim.fn.filereadable(opts.output_path) ~= 1 then
         local detail = vim.trim((result.stderr or '') .. (result.stdout or ''))
         log.error(('preview discovery exited %d\n%s'):format(result.code, detail))
+        if detail:find('jdk.compiler', 1, true) then
+          return on_done(('preview discovery needs a JDK, and %s has no compiler'):format(opts.java))
+        end
+        if result.code == TIMEOUT_EXIT_CODE then
+          return on_done('preview discovery timed out')
+        end
         return on_done(('preview discovery failed (exit %d)'):format(result.code))
       end
 
