@@ -218,6 +218,10 @@ To pick one yourself: >lua
 If the configured variant does not exist, the error message lists the variants
 that do.
 
+The variant has to have `androidx.compose.ui:ui-tooling` on its class path.
+Most projects declare it with `debugImplementation`, so a release variant
+fails to render, and the failed cards say so.
+
 ==============================================================================
 9. JAVA                                                 *compose-preview-jvm*
 
