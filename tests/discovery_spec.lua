@@ -413,13 +413,10 @@ describe('discovery.merge for an incomplete scan', function()
   end)
 
   it('puts functions whose line is unknown last, by name', function()
-    local previews = discovery.merge(
-      inspection({ previews = { source_preview('Seen', 10, { name = 'Seen' }) } }),
-      {
-        ['com.example.FooKt.Zeta'] = { { name = 'Z' } },
-        ['com.example.FooKt.Alpha'] = { { name = 'A' } },
-      }
-    )
+    local previews = discovery.merge(inspection({ previews = { source_preview('Seen', 10, { name = 'Seen' }) } }), {
+      ['com.example.FooKt.Zeta'] = { { name = 'Z' } },
+      ['com.example.FooKt.Alpha'] = { { name = 'A' } },
+    })
 
     local names = vim.tbl_map(function(preview)
       return preview.params.name

@@ -188,6 +188,14 @@ This step only runs when a composable carries an annotation the plugin does
 not recognise, and it adds about half a second. It compiles a small helper on
 the fly, so `java` has to come from a JDK rather than a JRE.
 
+                                            *compose-preview-unparseable*
+The same step runs when the treesitter parser loses track of a file part of
+the way through, which some versions of the Kotlin grammar do after a
+parameter typed `@Composable (() -> Unit)?`. The functions the parser no
+longer sees are then read from the compiled classes, together with their
+`@PreviewParameter` providers, and a warning says so. A syntax error that
+hides no function does not trigger it.
+
 When no preview is found and such an annotation did not resolve to one, the
 error names it. Apart from the annotation simply not being a preview, this
 happens when the function cannot be matched to its compiled method: see

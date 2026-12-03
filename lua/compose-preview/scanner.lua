@@ -308,6 +308,28 @@ local function file_class_name(filename)
   return stem:sub(1, 1):upper() .. stem:sub(2) .. 'Kt'
 end
 
+--- Reads function names and their lines from the text alone, for the files
+--- whose syntax tree cannot be trusted. Only unindented declarations count, so
+--- that a member or local function is not taken for a top-level one.
+local function declared_functions(source)
+  local declared = {}
+  local number = 0
+
+  for line in (source .. '\n'):gmatch('(.-)\n') do
+    number = number + 1
+
+    local rest = line:match('^[%a%s]-%f[%a]fun%s+(.*)$')
+    if rest and not line:match('^%s') then
+      local name = rest:gsub('^%b<>%s*', ''):match('^([%w_]+)%s*%(')
+      if name then
+        table.insert(declared, { name = name, line = number })
+      end
+    end
+  end
+
+  return declared
+end
+
 function M.inspect(source, filename, language)
   language = language or 'kotlin'
 
@@ -325,6 +347,7 @@ function M.inspect(source, filename, language)
 
   local previews = {}
   local unresolved = {}
+  local seen = {}
 
   for declaration in children(root, 'function_declaration') do
     local name_node = function_name_node(declaration)
@@ -332,6 +355,7 @@ function M.inspect(source, filename, language)
       local name = text(name_node, source)
       local method_fqn = qualifier .. '.' .. name
       local line = name_node:start() + 1
+      seen[name .. '#' .. line] = true
       local parameters = method_params(declaration, source, context)
       local found, unknown, slots = preview_annotations(declaration, source, context.imports)
 
@@ -358,7 +382,34 @@ function M.inspect(source, filename, language)
     end
   end
 
-  return { previews = previews, unresolved = unresolved }
+  -- A syntax error alone says little: the grammar stumbles over common Compose
+  -- code and still finds every function. Only a function that is in the text
+  -- but not in the tree means previews may have been lost.
+  local incomplete = false
+  local declared = {}
+
+  if root:has_error() then
+    local in_text = declared_functions(source)
+    for _, fn in ipairs(in_text) do
+      if not seen[fn.name .. '#' .. fn.line] then
+        incomplete = true
+      end
+    end
+
+    if incomplete then
+      for _, fn in ipairs(in_text) do
+        declared[fn.name] = declared[fn.name] or fn.line
+      end
+    end
+  end
+
+  return {
+    previews = previews,
+    unresolved = unresolved,
+    incomplete = incomplete,
+    class_fqn = qualifier,
+    declared = declared,
+  }
 end
 
 function M.scan(source, filename, language)

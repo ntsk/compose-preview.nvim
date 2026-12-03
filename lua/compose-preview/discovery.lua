@@ -33,14 +33,29 @@ function M.parse(raw)
   end
 
   local discovered = {}
+  local method_params = {}
   for _, method in ipairs(decoded) do
     if type(method) ~= 'table' or type(method.methodFqn) ~= 'string' then
       return nil, 'the discovered previews could not be parsed'
     end
     discovered[method.methodFqn] = method.previews or {}
+
+    local providers = {}
+    for _, parameter in ipairs(type(method.parameters) == 'table' and method.parameters or {}) do
+      if type(parameter) == 'table' and type(parameter.provider) == 'string' then
+        table.insert(providers, { provider = parameter.provider, limit = parameter.limit })
+      end
+    end
+    if #providers > 0 then
+      method_params[method.methodFqn] = providers
+    end
   end
 
-  return discovered
+  return discovered, method_params
+end
+
+function M.needed(inspection)
+  return #inspection.unresolved > 0 or inspection.incomplete == true
 end
 
 local function params_equal(a, b)
@@ -108,7 +123,38 @@ local function reorder(source_previews, slots, discovered_params)
   return ordered
 end
 
-function M.merge(inspection, discovered)
+--- Lists the functions of the file that only the compiled classes know about,
+--- which happens when the parser gave up part of the way through the file.
+local function missed_functions(inspection, discovered, method_params, known)
+  local prefix = inspection.class_fqn .. '.'
+  local missed = {}
+
+  for method_fqn, found in pairs(discovered) do
+    local name = vim.startswith(method_fqn, prefix) and method_fqn:sub(#prefix + 1) or nil
+    if name and not name:find('.', 1, true) and not known[method_fqn] and #found > 0 then
+      local line = inspection.declared[name]
+      local previews = {}
+      for _, params in ipairs(found) do
+        table.insert(previews, {
+          name = name,
+          method_fqn = method_fqn,
+          line = line,
+          params = params,
+          method_params = method_params[method_fqn] or {},
+        })
+      end
+      table.insert(missed, { method_fqn = method_fqn, line = line, previews = previews })
+    end
+  end
+
+  table.sort(missed, function(a, b)
+    return a.method_fqn < b.method_fqn
+  end)
+
+  return missed
+end
+
+function M.merge(inspection, discovered, method_params)
   local functions = {}
   local by_declaration = {}
   local declarations = {}
@@ -132,9 +178,17 @@ function M.merge(inspection, discovered)
     entry(unresolved.method_fqn, unresolved.line).unresolved = unresolved
   end
 
+  if inspection.incomplete then
+    for _, missed in ipairs(missed_functions(inspection, discovered, method_params or {}, declarations)) do
+      missed.order = #functions + 1
+      table.insert(functions, missed)
+    end
+  end
+
   table.sort(functions, function(a, b)
-    if a.line ~= b.line then
-      return a.line < b.line
+    local a_line, b_line = a.line or math.huge, b.line or math.huge
+    if a_line ~= b_line then
+      return a_line < b_line
     end
     return a.order < b.order
   end)
@@ -173,16 +227,25 @@ function M.merge(inspection, discovered)
   return previews, names
 end
 
-function M.describe_missing(annotations)
-  if #annotations == 0 then
+function M.describe_missing(annotations, incomplete)
+  local reasons = {}
+
+  if #annotations > 0 then
+    local names = vim.tbl_map(function(name)
+      return '@' .. name
+    end, annotations)
+    table.insert(reasons, ('%s did not resolve to a preview'):format(table.concat(names, ', ')))
+  end
+
+  if incomplete then
+    table.insert(reasons, 'the file could not be parsed completely, and its compiled class has no preview either')
+  end
+
+  if #reasons == 0 then
     return 'no @Preview found in this file'
   end
 
-  local names = vim.tbl_map(function(name)
-    return '@' .. name
-  end, annotations)
-
-  return ('no @Preview found in this file (%s did not resolve to a preview)'):format(table.concat(names, ', '))
+  return ('no @Preview found in this file (%s)'):format(table.concat(reasons, '; '))
 end
 
 function M.run(opts, on_done)
@@ -225,8 +288,11 @@ function M.run(opts, on_done)
         return on_done(('preview discovery failed (exit %d)'):format(result.code))
       end
 
-      local discovered, err = M.parse(table.concat(vim.fn.readfile(opts.output_path), '\n'))
-      on_done(err, discovered)
+      local discovered, method_params = M.parse(table.concat(vim.fn.readfile(opts.output_path), '\n'))
+      if not discovered then
+        return on_done(method_params)
+      end
+      on_done(nil, discovered, method_params)
     end)
   end)
 

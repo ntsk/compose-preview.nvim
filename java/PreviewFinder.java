@@ -1,4 +1,5 @@
 import com.android.tools.preview.multipreview.BaseAnnotationRepresentation;
+import com.android.tools.preview.multipreview.ParameterRepresentation;
 import com.android.tools.preview.multipreview.PreviewMethod;
 import com.android.tools.preview.multipreview.PreviewMethodFinder;
 import com.google.gson.Gson;
@@ -15,6 +16,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import org.objectweb.asm.Type;
 
 public final class PreviewFinder {
     private PreviewFinder() {}
@@ -44,15 +46,29 @@ public final class PreviewFinder {
                 previews.add(params);
             }
 
+            JsonArray parameters = new JsonArray();
+            for (ParameterRepresentation parameter : method.getMethod().getParameters()) {
+                JsonObject annotation = new JsonObject();
+                for (Map.Entry<String, Object> value : parameter.getAnnotationParameters().entrySet()) {
+                    annotation.addProperty(value.getKey(), text(value.getValue()));
+                }
+                parameters.add(annotation);
+            }
+
             JsonObject entry = new JsonObject();
             entry.addProperty("methodFqn", method.getMethod().getMethodFqn());
             entry.add("previews", previews);
+            entry.add("parameters", parameters);
             methods.add(entry);
         }
 
         try (Writer writer = Files.newBufferedWriter(Path.of(args[1]), StandardCharsets.UTF_8)) {
             new Gson().toJson(methods, writer);
         }
+    }
+
+    private static String text(Object value) {
+        return value instanceof Type type ? type.getClassName() : String.valueOf(value);
     }
 
     private static List<File> files(JsonObject request, String key) {

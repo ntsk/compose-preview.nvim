@@ -84,7 +84,7 @@ local function prepare(bufnr)
   if not inspection then
     return nil, scan_err
   end
-  if #inspection.previews == 0 and #inspection.unresolved == 0 then
+  if #inspection.previews == 0 and not discovery.needed(inspection) then
     return nil, discovery.describe_missing({})
   end
 
@@ -197,12 +197,13 @@ function M.open(bufnr)
 
   vim.fn.mkdir(job.work, 'p')
   log.info(
-    ('open: file=%s root=%s module=%s previews=%d unresolved=%d'):format(
+    ('open: file=%s root=%s module=%s previews=%d unresolved=%d incomplete=%s'):format(
       job.file,
       job.root,
       job.module,
       #job.previews,
-      #job.inspection.unresolved
+      #job.inspection.unresolved,
+      tostring(job.inspection.incomplete)
     )
   )
 
@@ -227,18 +228,25 @@ function M.open(bufnr)
   end
 
   local function discover(paths, info)
-    if #job.inspection.unresolved == 0 then
+    if not discovery.needed(job.inspection) then
       return render(paths, info)
     end
 
-    notify('resolving preview annotations...')
+    if job.inspection.incomplete then
+      notify(
+        'the file could not be parsed completely; reading its previews from the compiled classes',
+        vim.log.levels.WARN
+      )
+    else
+      notify('resolving preview annotations...')
+    end
     discovery.run({
       java = java,
       classpath = paths.classpath,
       request = discovery.request(info),
       request_path = job.discovery_request_path,
       output_path = job.discovery_path,
-    }, function(discovery_err, discovered)
+    }, function(discovery_err, discovered, method_params)
       if discovery_err then
         if #job.previews == 0 then
           return fail(discovery_err)
@@ -247,9 +255,9 @@ function M.open(bufnr)
         return render(paths, info)
       end
 
-      local previews, unused = discovery.merge(job.inspection, discovered)
+      local previews, unused = discovery.merge(job.inspection, discovered, method_params)
       if #previews == 0 then
-        return fail(discovery.describe_missing(unused))
+        return fail(discovery.describe_missing(unused, job.inspection.incomplete))
       end
 
       job.previews = previews
