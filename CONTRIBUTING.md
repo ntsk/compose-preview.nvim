@@ -75,6 +75,10 @@ one file from each of them:
 - `flavored/.../EnvironmentBadge.kt` is a library with product flavors that
   turns its unit tests and instrumented tests off. Its string only exists in
   the flavors, so losing a flavor's resources breaks the build
+- `shared/.../SharedBadge.kt` is a preview in `commonMain` of a Kotlin
+  Multiplatform module with an Android target. The module has no variants and
+  no host tests of its own, and the string it shows is an Android resource read
+  from `androidMain`
 
 `app` calls `tasks.whenTaskAdded`, which creates every task as soon as it is
 registered. The init script must not look at the task list at that point.

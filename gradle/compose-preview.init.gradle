@@ -50,31 +50,47 @@ def linkLibraryResources = { p ->
     }
 }
 
-def registerInfoTask = { p, isLibrary ->
+def kmpVariant = 'androidMain'
+def kmpHostTest = 'androidHostTest'
+
+def linkKmpLibraryResources = { p ->
+    def androidLibrary = p.extensions.getByName('kotlin').extensions.getByName('androidLibrary')
+    if (androidLibrary.compilations.findByName('hostTest') == null) {
+        androidLibrary.withHostTestBuilder { }.configure { it.includeAndroidResources = true }
+    }
+}
+
+def registerInfoTask = { p, isLibrary, isKmp ->
     p.tasks.register('composePreviewInfo') {
         def projectPath = p.path
         def output = p.providers.gradleProperty('composePreviewOutput')
         def requested = p.providers.gradleProperty('composePreviewVariant')
         def buildDirectoryProperty = p.layout.buildDirectory
-        def namespaceProvider = p.provider { p.extensions.findByName('android')?.namespace }
+        def namespaceProvider = p.provider {
+            isKmp
+                ? p.extensions.getByName('kotlin').extensions.getByName('androidLibrary').namespace
+                : p.extensions.findByName('android')?.namespace
+        }
 
         def plan = p.provider {
             def names = p.tasks.names
-            def variants = detectVariants(names)
-            def variant = requested.orNull ?: pickVariant(variants)
+            def variants = isKmp ? [kmpVariant] : detectVariants(names)
+            def variant = isKmp ? kmpVariant : (requested.orNull ?: pickVariant(variants))
             def found = variant != null && variants.contains(variant)
             def tasks = []
             def resourcesLinked = false
 
             if (found) {
                 def capitalized = variant[0].toUpperCase() + variant.substring(1)
-                def resourceTask = isLibrary
-                    ? "package${capitalized}UnitTestForUnitTest".toString()
-                    : "process${capitalized}Resources".toString()
+                def resourceTask = isKmp
+                    ? 'packageAndroidHostTestForUnitTest'
+                    : isLibrary
+                        ? "package${capitalized}UnitTestForUnitTest".toString()
+                        : "process${capitalized}Resources".toString()
                 resourcesLinked = names.contains(resourceTask)
                 tasks = [
                     resourceTask,
-                    "compile${capitalized}Kotlin".toString(),
+                    isKmp ? 'compileAndroidMain' : "compile${capitalized}Kotlin".toString(),
                     "compile${capitalized}JavaWithJavac".toString(),
                 ].findAll { names.contains(it) }
             }
@@ -94,7 +110,8 @@ def registerInfoTask = { p, isLibrary ->
                 return []
             }
             def artifactType = Attribute.of('artifactType', String)
-            return p.configurations.getByName("${current.variant}RuntimeClasspath").incoming.artifactView { view ->
+            def configuration = isKmp ? 'androidRuntimeClasspath' : "${current.variant}RuntimeClasspath"
+            return p.configurations.getByName(configuration).incoming.artifactView { view ->
                 view.attributes.attribute(artifactType, 'android-classes-jar')
                 view.lenient(true)
             }.files
@@ -138,7 +155,9 @@ def registerInfoTask = { p, isLibrary ->
                     project          : projectPath,
                     variant          : variant,
                     availableVariants: variants,
-                    error            : "cannot link the resources of ${projectPath} for variant '${variant}'",
+                    error            : isKmp
+                        ? "cannot link the resources of ${projectPath}: its host tests are declared without isIncludeAndroidResources = true".toString()
+                        : "cannot link the resources of ${projectPath} for variant '${variant}'".toString(),
                 ])
                 return
             }
@@ -154,7 +173,8 @@ def registerInfoTask = { p, isLibrary ->
             [
                 "tmp/kotlin-classes/${variant}",
                 "intermediates/built_in_kotlinc/${variant}/compile${capitalizedVariant}Kotlin/classes",
-            ].each { relative ->
+                isKmp ? 'classes/kotlin/android/main' : null,
+            ].findAll { it != null }.each { relative ->
                 def dir = new File(buildDirectory, relative)
                 if (dir.isDirectory()) {
                     projectClasses << dir.absolutePath
@@ -169,8 +189,8 @@ def registerInfoTask = { p, isLibrary ->
                 projectClasses << javaClasses.absolutePath
             }
 
-            def unitTest = "${variant}UnitTest"
-            def unitTestLink = "process${capitalizedVariant}UnitTestResources"
+            def unitTest = isKmp ? kmpHostTest : "${variant}UnitTest"
+            def unitTestLink = isKmp ? 'processAndroidHostTestResources' : "process${capitalizedVariant}UnitTestResources"
 
             def rClassJar = null
             if (isLibrary) {
@@ -237,14 +257,19 @@ def registerInfoTask = { p, isLibrary ->
 }
 
 def configureProject = { p ->
-    def isLibrary = p.plugins.hasPlugin('com.android.library')
+    def isKmp = p.plugins.hasPlugin('com.android.kotlin.multiplatform.library')
+    def isLibrary = isKmp || p.plugins.hasPlugin('com.android.library')
     if (!isLibrary && !p.plugins.hasPlugin('com.android.application')) {
         return
     }
-    if (isLibrary && targetPaths.contains(p.path)) {
-        linkLibraryResources(p)
+    if (targetPaths.contains(p.path)) {
+        if (isKmp) {
+            linkKmpLibraryResources(p)
+        } else if (isLibrary) {
+            linkLibraryResources(p)
+        }
     }
-    registerInfoTask(p, isLibrary)
+    registerInfoTask(p, isLibrary, isKmp)
 }
 
 if (GradleVersion.current() >= GradleVersion.version('8.8')) {
