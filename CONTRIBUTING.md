@@ -98,9 +98,11 @@ cannot read to the end: after the two parameters typed
 `@Composable (() -> Unit)?` it no longer sees any function. Only the first
 preview comes from the source, and the rest, a private one, a multipreview and
 one with `@PreviewParameter`, have to be read from the compiled classes.
-`make e2e` fails if the grammar ever learns to parse the file, because the
-fallback would no longer be exercised. Other grammars already parse it, the one
-nvim-treesitter ships among them, so check which parser is on the runtimepath
+Newer revisions of the grammar parse the file, so the `Makefile` pins the
+revision it builds. `make e2e` fails if the parser reads the file to the end,
+because the fallback would no longer be exercised: when moving the pin, give the
+sample a declaration the new revision cannot read. The parser nvim-treesitter
+ships may be one that parses it, so check which parser is on the runtimepath
 when a test about this behaves differently for you.
 
 The sample builds with the configuration cache and isolated projects turned on,
