@@ -93,13 +93,10 @@ renderer, in order, so that a change in any of these shows up:
 When a renderer update changes one of them, decide whether the new behaviour is
 acceptable before updating the expectation.
 
-`app/.../OptionalSlot.kt` has the declaration from which older revisions of the
-Kotlin grammar stop seeing any function: two parameters typed
-`@Composable (() -> Unit)?`. Newer revisions parse it, so `make e2e` does not
-rely on that. It adds an unclosed brace to the buffer, without saving, which
-makes any grammar lose the rest of the file. Only the first preview then comes
-from the source, and the rest, a private one, a multipreview and one with
-`@PreviewParameter`, have to be read from the compiled classes.
+`app/.../OptionalSlot.kt` covers previews the parser loses. `make e2e` scans it
+with an unclosed brace after the first preview, so the rest, a private one, a
+multipreview and one with `@PreviewParameter`, have to be read from the compiled
+classes.
 
 The sample builds with the configuration cache and isolated projects turned on,
 because the init script has to work under both.
