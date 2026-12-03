@@ -44,6 +44,15 @@ local CASES = {
       { 'ParameterGreetingPreview', { name = 'Theme dark', uiMode = '32' } },
     },
   },
+  {
+    file = 'sample/app/src/main/java/com/example/sample/RenamedFile.kt',
+    previews = 3,
+    screenshots = {
+      { 'RenamedGreetingPreview', { name = 'Renamed' } },
+      { 'RenamedThemedGreetingPreview', { name = 'Theme light' } },
+      { 'RenamedThemedGreetingPreview', { name = 'Theme dark', uiMode = '32' } },
+    },
+  },
   { file = 'sample/flavored/src/main/java/com/example/flavored/EnvironmentBadge.kt', previews = 2 },
 }
 
