@@ -44,6 +44,18 @@ local CASES = {
       { 'ParameterGreetingPreview', { name = 'Theme dark', uiMode = '32' } },
     },
   },
+  {
+    file = 'sample/app/src/main/java/com/example/sample/OptionalSlot.kt',
+    previews = 6,
+    incomplete = true,
+    screenshots = {
+      { 'BeforeSlotPreview', { name = 'Before the slot' } },
+      { 'SlotCardPreview', { name = 'After the slot' } },
+      { 'ThemedSlotCardPreview', { name = 'Theme light' } },
+      { 'ThemedSlotCardPreview', { name = 'Theme dark', uiMode = '32' } },
+      { 'SlotCardTitlesPreview', { name = 'Titles' } },
+    },
+  },
   { file = 'sample/flavored/src/main/java/com/example/flavored/EnvironmentBadge.kt', previews = 2 },
 }
 
@@ -98,6 +110,16 @@ local function run(case)
   failure, done = nil, nil
 
   vim.cmd.edit(vim.fs.joinpath(root, case.file))
+
+  -- The fallback to the compiled classes only runs for a file the parser gives
+  -- up on. A grammar that learns to read this one would leave it untested.
+  if case.incomplete then
+    local source = table.concat(vim.api.nvim_buf_get_lines(0, 0, -1, false), '\n')
+    if not require('compose-preview.scanner').inspect(source, case.file).incomplete then
+      die(('%s: expected a file the treesitter parser cannot read completely'):format(case.file))
+    end
+  end
+
   preview.open()
 
   local finished = vim.wait(20 * 60 * 1000, function()

@@ -93,6 +93,16 @@ renderer, in order, so that a change in any of these shows up:
 When a renderer update changes one of them, decide whether the new behaviour is
 acceptable before updating the expectation.
 
+`app/.../OptionalSlot.kt` is a file the Kotlin grammar built by `make deps`
+cannot read to the end: after the two parameters typed
+`@Composable (() -> Unit)?` it no longer sees any function. Only the first
+preview comes from the source, and the rest, a private one, a multipreview and
+one with `@PreviewParameter`, have to be read from the compiled classes.
+`make e2e` fails if the grammar ever learns to parse the file, because the
+fallback would no longer be exercised. Other grammars already parse it, the one
+nvim-treesitter ships among them, so check which parser is on the runtimepath
+when a test about this behaves differently for you.
+
 The sample builds with the configuration cache and isolated projects turned on,
 because the init script has to work under both.
 
