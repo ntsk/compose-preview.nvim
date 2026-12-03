@@ -47,7 +47,7 @@ local CASES = {
   {
     file = 'sample/app/src/main/java/com/example/sample/OptionalSlot.kt',
     previews = 6,
-    incomplete = true,
+    unclosed_before = 'fun SlotCard(',
     screenshots = {
       { 'BeforeSlotPreview', { name = 'Before the slot' } },
       { 'SlotCardPreview', { name = 'After the slot' } },
@@ -112,11 +112,26 @@ local function run(case)
   vim.cmd.edit(vim.fs.joinpath(root, case.file))
 
   -- The fallback to the compiled classes only runs for a file the parser gives
-  -- up on. A grammar that learns to read this one would leave it untested.
-  if case.incomplete then
+  -- up on, and which files those are changes with the grammar. An unclosed brace
+  -- in the buffer does it for any grammar, while Gradle still compiles the file
+  -- on disk.
+  if case.unclosed_before then
+    local lines = vim.api.nvim_buf_get_lines(0, 0, -1, false)
+    local at
+    for index, line in ipairs(lines) do
+      if vim.startswith(line, case.unclosed_before) then
+        at = index
+        break
+      end
+    end
+    if not at then
+      die(('%s: no line starts with %s'):format(case.file, case.unclosed_before))
+    end
+    vim.api.nvim_buf_set_lines(0, at - 1, at - 1, false, { 'fun unclosed() {' })
+
     local source = table.concat(vim.api.nvim_buf_get_lines(0, 0, -1, false), '\n')
     if not require('compose-preview.scanner').inspect(source, case.file).incomplete then
-      die(('%s: expected a file the treesitter parser cannot read completely'):format(case.file))
+      die(('%s: expected the scan to be incomplete after the unclosed brace'):format(case.file))
     end
   end
 
