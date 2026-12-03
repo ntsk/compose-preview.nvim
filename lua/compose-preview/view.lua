@@ -43,4 +43,25 @@ function M.items(previews, results, output_dir_name)
   return items
 end
 
+function M.failure_summary(items)
+  local failed = vim.tbl_filter(function(item)
+    return not item.ok
+  end, items)
+
+  if #failed == 0 then
+    return nil
+  end
+
+  local summary = ('%d of %d previews failed'):format(#failed, #items)
+  local reason = failed[1].error and failed[1].error.message
+
+  for _, item in ipairs(failed) do
+    if not reason or not item.error or item.error.message ~= reason then
+      return summary
+    end
+  end
+
+  return ('%s: %s'):format(summary, vim.split(reason, '\n')[1])
+end
+
 return M

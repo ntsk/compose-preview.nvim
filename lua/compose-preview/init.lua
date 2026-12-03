@@ -170,12 +170,10 @@ local function publish(job, results)
     })
   )
 
-  local failed = #vim.tbl_filter(function(item)
-    return not item.ok
-  end, items)
+  local failure = view.failure_summary(items)
 
-  if failed > 0 then
-    notify(('%d of %d previews failed'):format(failed, #items), vim.log.levels.WARN)
+  if failure then
+    notify(failure, vim.log.levels.WARN)
   else
     notify(('rendered %d previews'):format(#items))
   end

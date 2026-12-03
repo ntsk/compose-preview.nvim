@@ -1,5 +1,10 @@
 local M = {}
 
+M.NO_TOOLING = 'androidx.compose.ui:ui-tooling is not on the class path of this variant. '
+  .. 'Previews need it, and it is usually declared with debugImplementation: render a variant that has it'
+
+local TOOLING_CLASS = 'androidx.compose.ui.tooling.ComposeViewAdapter'
+
 local function value(raw)
   if raw == nil or raw == vim.NIL then
     return nil
@@ -40,16 +45,21 @@ local function normalize_error(raw)
   end
 
   local problems = normalize_problems(err.problems)
-  local message = present(value(err.message))
-    or (problems[1] and present(problems[1].message))
-    or present(value(err.status))
+  local missing_classes = value(err.missingClasses) or {}
+  local message = present(value(err.message)) or (problems[1] and present(problems[1].message))
+
+  if not message and vim.list_contains(missing_classes, TOOLING_CLASS) then
+    message = M.NO_TOOLING
+  elseif not message and #missing_classes > 0 then
+    message = 'classes could not be loaded'
+  end
 
   return {
     status = value(err.status),
-    message = message,
+    message = message or present(value(err.status)),
     stack_trace = present(value(err.stackTrace)),
     problems = problems,
-    missing_classes = value(err.missingClasses) or {},
+    missing_classes = missing_classes,
   }
 end
 
