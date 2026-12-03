@@ -223,6 +223,15 @@ The variant has to have `androidx.compose.ui:ui-tooling` on its class path.
 Most projects declare it with `debugImplementation`, so a release variant
 fails to render, and the failed cards say so.
 
+                                                *compose-preview-multiplatform*
+A Kotlin Multiplatform module that applies
+`com.android.kotlin.multiplatform.library` has no variants. Its Android
+target is rendered, from any source set, and the `variant` option does not
+apply to it. Its resources are linked through its host tests, which the plugin
+turns on for the build it runs. A module that already declares
+`withHostTest {}` has to set `isIncludeAndroidResources = true` there, because
+the declaration cannot be changed from outside.
+
 ==============================================================================
 9. JAVA                                                 *compose-preview-jvm*
 
@@ -287,6 +296,7 @@ Nothing renders and the log shows a JVM version complaint ~
     Resources of a library module are linked through its unit test
     component, and the module has none even after the plugin asked for one.
     The log holds the Gradle output.
+    For a Kotlin Multiplatform module see |compose-preview-multiplatform|.
 
 ==============================================================================
 12. LIMITATIONS                                 *compose-preview-limitations*

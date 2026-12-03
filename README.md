@@ -61,7 +61,9 @@ release under its own versioning.
 - Neovim 0.11 or newer
 - The `kotlin` treesitter parser
 - **Java 21 or newer** (layoutlib is built as class file 65.0)
-- A Compose project with the Android SDK and a Gradle wrapper
+- A Compose project with the Android SDK and a Gradle wrapper. Android
+  application and library modules are supported, and the Android target of
+  Kotlin Multiplatform modules
 
 ## Installation
 
