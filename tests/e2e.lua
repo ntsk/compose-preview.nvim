@@ -53,6 +53,16 @@ local CASES = {
       { 'RenamedThemedGreetingPreview', { name = 'Theme dark', uiMode = '32' } },
     },
   },
+  {
+    file = 'sample/app/src/main/java/com/example/sample/AnnotationForms.kt',
+    previews = 4,
+    screenshots = {
+      { 'BracketedGreetingPreview', { name = 'Bracketed' } },
+      { 'BracketedThemedGreetingPreview', { name = 'Theme light' } },
+      { 'BracketedThemedGreetingPreview', { name = 'Theme dark', uiMode = '32' } },
+      { 'AliasedGreetingPreview', { name = 'Aliased' } },
+    },
+  },
   { file = 'sample/flavored/src/main/java/com/example/flavored/EnvironmentBadge.kt', previews = 2 },
 }
 
