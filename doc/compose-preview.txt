@@ -195,9 +195,9 @@ When no preview is found and such an annotation did not resolve to one, the
 error names it.
 
 Two functions with the same name in one file are not expanded this way, and
-identical previews on one function are shown once. A plain `@Preview` on such
-a function comes before the previews of the multipreview, whatever their order
-in the source.
+identical previews on one function are shown once. A plain `@Preview` next to
+a multipreview keeps its place: the previews follow the order of the
+annotations in the source.
 
                                           *compose-preview-previewparameter*
 `@PreviewParameter` is supported. The provider class is resolved through the
