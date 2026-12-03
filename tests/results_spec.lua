@@ -164,3 +164,83 @@ describe('results.parse', function()
     assert.is_string(err)
   end)
 end)
+
+describe('results.parse on a render that misses classes', function()
+  local function parse(error)
+    local decoded = {
+      screenshotResults = {
+        {
+          previewId = 'com.example.FooKt.Greeting_0',
+          methodFQN = 'com.example.FooKt.Greeting',
+          imagePath = 'com/example/FooKt/Greeting_0_0.png',
+          error = error,
+        },
+      },
+    }
+    return results.parse(vim.json.encode(decoded)).previews[1]
+  end
+
+  it('says ui-tooling is missing when ComposeViewAdapter cannot be loaded', function()
+    local preview = parse({
+      status = 'SUCCESS',
+      message = '',
+      stackTrace = '',
+      problems = {},
+      brokenClasses = {},
+      missingClasses = { 'androidx.compose.ui.tooling.ComposeViewAdapter' },
+    })
+
+    assert.is_false(preview.ok)
+    assert.are.equal(results.NO_TOOLING, preview.error.message)
+    assert.is_truthy(results.NO_TOOLING:find('ui-tooling', 1, true))
+    assert.is_truthy(results.NO_TOOLING:find('variant', 1, true))
+  end)
+
+  it('does not use the status of a successful render as the message', function()
+    local preview = parse({
+      status = 'SUCCESS',
+      message = '',
+      stackTrace = '',
+      problems = {},
+      brokenClasses = {},
+      missingClasses = { 'com.example.Missing' },
+    })
+
+    assert.are.equal('classes could not be loaded', preview.error.message)
+  end)
+
+  it('keeps the message the renderer gave', function()
+    local preview = parse({
+      status = 'ERROR_RENDER_TASK',
+      message = 'java.lang.NullPointerException',
+      stackTrace = '',
+      problems = {},
+      brokenClasses = {},
+      missingClasses = { 'androidx.compose.ui.tooling.ComposeViewAdapter' },
+    })
+
+    assert.are.equal('java.lang.NullPointerException', preview.error.message)
+  end)
+end)
+
+describe('results.failure_summary', function()
+  local function failed(message)
+    return { ok = false, error = { message = message } }
+  end
+
+  it('counts the failed previews', function()
+    local summary = results.failure_summary({ { ok = true }, failed('boom'), failed('bang') })
+
+    assert.are.equal('2 of 3 previews failed', summary)
+  end)
+
+  it('gives the reason when ui-tooling is missing', function()
+    local summary = results.failure_summary({ failed(results.NO_TOOLING), failed(results.NO_TOOLING) })
+
+    assert.are.equal('2 of 2 previews failed: ' .. results.NO_TOOLING, summary)
+  end)
+
+  it('returns nothing when every preview rendered', function()
+    assert.is_nil(results.failure_summary({ { ok = true } }))
+  end)
+end)
