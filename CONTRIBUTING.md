@@ -66,6 +66,8 @@ one file from each of them:
   dependency module have to be built, and a Java class from its own module
 - `app/.../RenamedFile.kt` renames its class with `@file:JvmName`, for a plain
   `@Preview` and for a multipreview
+- `app/.../AnnotationForms.kt` writes its annotations as `@[A B]` and through
+  import aliases
 - `lib/.../Tag.kt` is a preview inside a library module. `lib/src/test/res`
   redefines the string it reads with one that would crash the preview, which
   checks that test resources are kept out. The module has test fixtures, which

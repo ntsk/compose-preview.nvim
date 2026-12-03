@@ -78,19 +78,53 @@ local function parse_arguments(value_arguments, source)
   return params
 end
 
-local function annotation_parts(annotation, source)
-  local bare = child(annotation, 'user_type')
-  if bare then
-    return last_type_identifier(bare, source), nil
+local function type_path(node, source)
+  local segments = {}
+
+  local function walk(current)
+    if current:type() == 'type_identifier' then
+      table.insert(segments, text(current, source))
+    end
+    for descendant in current:iter_children() do
+      if descendant:type() ~= 'type_arguments' then
+        walk(descendant)
+      end
+    end
   end
 
-  local invocation = child(annotation, 'constructor_invocation')
-  if not invocation then
-    return nil
+  walk(node)
+  return table.concat(segments, '.')
+end
+
+--- Lists what one `annotation` node holds: a single annotation, or every one
+--- written between the brackets of `@[A B]`.
+local function annotation_entries(annotation, source, imports)
+  local entries = {}
+
+  local function add(type_node, value_arguments)
+    local path = type_node and type_path(type_node, source) or ''
+    if path == '' then
+      return
+    end
+
+    local fqn = path:find('.', 1, true) and path or imports[path]
+    table.insert(entries, {
+      written = path:match('([^.]+)$'),
+      name = (fqn or path):match('([^.]+)$'),
+      fqn = fqn,
+      value_arguments = value_arguments,
+    })
   end
 
-  local name = child(invocation, 'user_type')
-  return name and last_type_identifier(name, source), child(invocation, 'value_arguments')
+  for node in annotation:iter_children() do
+    if node:type() == 'user_type' then
+      add(node, nil)
+    elseif node:type() == 'constructor_invocation' then
+      add(child(node, 'user_type'), child(node, 'value_arguments'))
+    end
+  end
+
+  return entries
 end
 
 local NEVER_PREVIEWS = {
@@ -151,8 +185,8 @@ local function imported_from_elsewhere(fqn)
   return false
 end
 
-local function may_be_a_preview(name, imports)
-  if NEVER_PREVIEWS[name] or imported_from_elsewhere(imports[name]) then
+local function may_be_a_preview(name, fqn)
+  if NEVER_PREVIEWS[name] or imported_from_elsewhere(fqn) then
     return false
   end
 
@@ -167,22 +201,23 @@ local function preview_annotations(declaration, source, imports)
 
   for modifiers in children(declaration, 'modifiers') do
     for annotation in children(modifiers, 'annotation') do
-      local name, value_arguments = annotation_parts(annotation, source)
-      local expanded = name and multipreview.expand(name)
+      for _, entry in ipairs(annotation_entries(annotation, source, imports)) do
+        local expanded = multipreview.expand(entry.name)
 
-      if name == 'Preview' then
-        table.insert(found, parse_arguments(value_arguments, source))
-        table.insert(slots, { preview = #found })
-      elseif name == 'Composable' then
-        composable = true
-      elseif expanded then
-        for _, params in ipairs(expanded) do
-          table.insert(found, params)
+        if entry.name == 'Preview' then
+          table.insert(found, parse_arguments(entry.value_arguments, source))
           table.insert(slots, { preview = #found })
+        elseif entry.name == 'Composable' then
+          composable = true
+        elseif expanded then
+          for _, params in ipairs(expanded) do
+            table.insert(found, params)
+            table.insert(slots, { preview = #found })
+          end
+        elseif may_be_a_preview(entry.name, entry.fqn) then
+          table.insert(unknown, entry.written)
+          table.insert(slots, { unknown = true })
         end
-      elseif name and may_be_a_preview(name, imports) then
-        table.insert(unknown, name)
-        table.insert(slots, { unknown = true })
       end
     end
   end
@@ -211,9 +246,11 @@ local function imports(root, source)
   for list in children(root, 'import_list') do
     for header in children(list, 'import_header') do
       local identifier = child(header, 'identifier')
-      if identifier then
+      if identifier and not child(header, 'wildcard_import') then
         local fqn = text(identifier, source)
-        by_simple_name[fqn:match('([^.]+)$')] = fqn
+        local alias = child(header, 'import_alias')
+        local alias_name = alias and child(alias, 'type_identifier')
+        by_simple_name[alias_name and text(alias_name, source) or fqn:match('([^.]+)$')] = fqn
       end
     end
   end
@@ -260,24 +297,24 @@ local function resolve_provider(reference, context)
   return reference
 end
 
-local function preview_parameter(annotation, source, context)
-  local name, value_arguments = annotation_parts(annotation, source)
-  if name ~= 'PreviewParameter' then
-    return nil
+local function preview_parameters(annotation, source, context)
+  local found = {}
+
+  for _, entry in ipairs(annotation_entries(annotation, source, context.imports)) do
+    local provider = entry.name == 'PreviewParameter'
+      and resolve_provider(provider_reference(entry.value_arguments, source), context)
+
+    if provider then
+      local parameter = { provider = provider }
+      local arguments = parse_arguments(entry.value_arguments, source)
+      if arguments.limit then
+        parameter.limit = arguments.limit
+      end
+      table.insert(found, parameter)
+    end
   end
 
-  local provider = resolve_provider(provider_reference(value_arguments, source), context)
-  if not provider then
-    return nil
-  end
-
-  local entry = { provider = provider }
-  local arguments = parse_arguments(value_arguments, source)
-  if arguments.limit then
-    entry.limit = arguments.limit
-  end
-
-  return entry
+  return found
 end
 
 local function method_params(declaration, source, context)
@@ -286,10 +323,7 @@ local function method_params(declaration, source, context)
   for parameters in children(declaration, 'function_value_parameters') do
     for modifiers in children(parameters, 'parameter_modifiers') do
       for annotation in children(modifiers, 'annotation') do
-        local entry = preview_parameter(annotation, source, context)
-        if entry then
-          table.insert(found, entry)
-        end
+        vim.list_extend(found, preview_parameters(annotation, source, context))
       end
     end
   end
