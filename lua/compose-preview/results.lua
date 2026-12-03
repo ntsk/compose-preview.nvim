@@ -95,23 +95,4 @@ function M.parse(json)
   }
 end
 
-function M.failure_summary(items)
-  local failed = vim.tbl_filter(function(item)
-    return not item.ok
-  end, items)
-
-  if #failed == 0 then
-    return nil
-  end
-
-  local summary = ('%d of %d previews failed'):format(#failed, #items)
-  for _, item in ipairs(failed) do
-    if not item.error or item.error.message ~= M.NO_TOOLING then
-      return summary
-    end
-  end
-
-  return summary .. ': ' .. M.NO_TOOLING
-end
-
 return M

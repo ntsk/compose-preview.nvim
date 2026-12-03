@@ -222,25 +222,3 @@ describe('results.parse on a render that misses classes', function()
     assert.are.equal('java.lang.NullPointerException', preview.error.message)
   end)
 end)
-
-describe('results.failure_summary', function()
-  local function failed(message)
-    return { ok = false, error = { message = message } }
-  end
-
-  it('counts the failed previews', function()
-    local summary = results.failure_summary({ { ok = true }, failed('boom'), failed('bang') })
-
-    assert.are.equal('2 of 3 previews failed', summary)
-  end)
-
-  it('gives the reason when ui-tooling is missing', function()
-    local summary = results.failure_summary({ failed(results.NO_TOOLING), failed(results.NO_TOOLING) })
-
-    assert.are.equal('2 of 2 previews failed: ' .. results.NO_TOOLING, summary)
-  end)
-
-  it('returns nothing when every preview rendered', function()
-    assert.is_nil(results.failure_summary({ { ok = true } }))
-  end)
-end)

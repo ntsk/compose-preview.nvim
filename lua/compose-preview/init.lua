@@ -2,7 +2,6 @@ local discovery = require('compose-preview.discovery')
 local gradle = require('compose-preview.gradle')
 local html = require('compose-preview.html')
 local log = require('compose-preview.log')
-local render_results = require('compose-preview.results')
 local renderer = require('compose-preview.renderer')
 local scanner = require('compose-preview.scanner')
 local settings = require('compose-preview.settings')
@@ -171,7 +170,7 @@ local function publish(job, results)
     })
   )
 
-  local failure = render_results.failure_summary(items)
+  local failure = view.failure_summary(items)
 
   if failure then
     notify(failure, vim.log.levels.WARN)

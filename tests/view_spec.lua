@@ -150,3 +150,35 @@ describe('view.items', function()
     assert.is_nil(item.image_src)
   end)
 end)
+
+describe('view.failure_summary', function()
+  local function failed(message)
+    return { ok = false, error = { message = message } }
+  end
+
+  it('returns nothing when every preview rendered', function()
+    assert.is_nil(view.failure_summary({ { ok = true } }))
+  end)
+
+  it('counts the failed previews', function()
+    local summary = view.failure_summary({ { ok = true }, failed('boom'), failed('bang') })
+
+    assert.are.equal('2 of 3 previews failed', summary)
+  end)
+
+  it('gives the reason when every failure has the same one', function()
+    local summary = view.failure_summary({ { ok = true }, failed('no ui-tooling'), failed('no ui-tooling') })
+
+    assert.are.equal('2 of 3 previews failed: no ui-tooling', summary)
+  end)
+
+  it('gives only the first line of the reason', function()
+    local summary = view.failure_summary({ failed('java.lang.IllegalStateException\n\tat com.example.Foo') })
+
+    assert.are.equal('1 of 1 previews failed: java.lang.IllegalStateException', summary)
+  end)
+
+  it('counts a failure without a message', function()
+    assert.are.equal('1 of 1 previews failed', view.failure_summary({ { ok = false } }))
+  end)
+end)
