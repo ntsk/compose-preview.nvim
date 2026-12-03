@@ -104,7 +104,7 @@ def application = [
                 "intermediates/linked_resources_binary_format/${variant}",
                 "intermediates/processed_res/${variant}",
             ]*.toString(),
-            unlinked     : " for variant '${variant}'".toString(),
+            unlinked     : "for variant '${variant}'".toString(),
         ]
     },
 ]
@@ -118,7 +118,7 @@ def library = [
             compileTask  : "compile${capitalize(variant)}Kotlin".toString(),
             configuration: "${variant}RuntimeClasspath".toString(),
             classes      : variantClasses(variant),
-            unlinked     : " for variant '${variant}'".toString(),
+            unlinked     : "for variant '${variant}'".toString(),
         ] + hostTestOutputs("${variant}UnitTest", "process${capitalize(variant)}UnitTestResources")
     },
 ]
@@ -133,7 +133,7 @@ def multiplatformLibrary = [
             compileTask  : 'compileAndroidMain',
             configuration: 'androidRuntimeClasspath',
             classes      : ['classes/kotlin/android/main'],
-            unlinked     : ': its host tests are declared without isIncludeAndroidResources = true',
+            unlinked     : 'because its host tests are declared without isIncludeAndroidResources = true',
         ] + hostTestOutputs('androidHostTest', 'processAndroidHostTestResources')
     },
 ]
@@ -248,7 +248,7 @@ def registerInfoTask = { p, kind ->
                     project          : projectPath,
                     variant          : variant,
                     availableVariants: variants,
-                    error            : "cannot link the resources of ${projectPath}${layout.unlinked}".toString(),
+                    error            : "cannot link the resources of ${projectPath} ${layout.unlinked}".toString(),
                 ])
                 return
             }

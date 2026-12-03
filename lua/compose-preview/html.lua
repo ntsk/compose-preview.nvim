@@ -25,7 +25,7 @@ local function render_card(item)
     local problems = err.problems or {}
     local headline = err.message
     if not headline or headline == '' then
-      headline = problems[1] and problems[1].message or err.status or 'rendering failed'
+      headline = 'rendering failed'
     end
 
     local parts = { '<div class="error">' }
