@@ -26,24 +26,6 @@ local function child(node, kind)
   end
 end
 
-local function last_type_identifier(node, source)
-  local found
-
-  local function walk(current)
-    if current:type() == 'type_identifier' then
-      found = text(current, source)
-    end
-    for descendant in current:iter_children() do
-      if descendant:type() ~= 'type_arguments' then
-        walk(descendant)
-      end
-    end
-  end
-
-  walk(node)
-  return found
-end
-
 local function argument_value(node, source)
   if node:type() ~= 'string_literal' then
     return text(node, source)
@@ -350,7 +332,7 @@ local function jvm_name(root, source)
       local argument = arguments and child(arguments, 'value_argument')
       local literal = argument and child(argument, 'string_literal')
 
-      if literal and type_node and last_type_identifier(type_node, source) == 'JvmName' then
+      if literal and type_node and type_path(type_node, source):match('[^.]+$') == 'JvmName' then
         local name = argument_value(literal, source)
         if name ~= '' then
           return name
