@@ -75,6 +75,59 @@ local function normalize_preview(raw)
   }
 end
 
+local function class_of(method_fqn)
+  return method_fqn and method_fqn:match('^(.*)%.[^.]+$')
+end
+
+local function names(text, prefix, class, suffix)
+  local needle = prefix .. class .. suffix
+  local from, to = (text or ''):find(needle, 1, true)
+  if not from then
+    return false
+  end
+  return suffix ~= '' or not text:sub(to + 1, to + 1):match('[%w_.$]')
+end
+
+local function not_found(err, class)
+  return names(err.stack_trace, 'ClassNotFoundException: ', class, '')
+    or names(err.message, "Class '", class, "' could not be found")
+end
+
+function M.is_empty_image(path)
+  local file = io.open(path, 'rb')
+  if not file then
+    return false
+  end
+  local header = file:read(24)
+  file:close()
+
+  if not header or #header < 24 or header:sub(1, 8) ~= '\137PNG\r\n\26\n' then
+    return false
+  end
+  return header:sub(17, 24) == '\0\0\0\1\0\0\0\1'
+end
+
+function M.mark_unloaded(results, is_empty)
+  local errors = {}
+
+  for _, preview in ipairs(results.previews or {}) do
+    local class = class_of(preview.method_fqn)
+    if class and not preview.ok and preview.error and not errors[class] and not_found(preview.error, class) then
+      errors[class] = preview.error
+    end
+  end
+
+  for _, preview in ipairs(results.previews or {}) do
+    local err = errors[class_of(preview.method_fqn) or '']
+    if err and preview.ok and preview.image_path and is_empty(preview.image_path) then
+      preview.ok = false
+      preview.error = err
+    end
+  end
+
+  return results
+end
+
 function M.parse(json)
   local ok, decoded = pcall(vim.json.decode, json)
   if not ok then

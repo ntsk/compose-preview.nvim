@@ -4,6 +4,7 @@ local html = require('compose-preview.html')
 local log = require('compose-preview.log')
 local progress = require('compose-preview.progress')
 local renderer = require('compose-preview.renderer')
+local render_results = require('compose-preview.results')
 local scanner = require('compose-preview.scanner')
 local settings = require('compose-preview.settings')
 local toolchain = require('compose-preview.toolchain')
@@ -179,6 +180,10 @@ local function write_page(job, opts)
 end
 
 local function publish(job, results, output)
+  render_results.mark_unloaded(results, function(image_path)
+    return render_results.is_empty_image(vim.fs.joinpath(job.work, OUTPUT_DIR_NAME, image_path))
+  end)
+
   local items = view.items(job.previews, results, OUTPUT_DIR_NAME)
 
   write_page(job, {
