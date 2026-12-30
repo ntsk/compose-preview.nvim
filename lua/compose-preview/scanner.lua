@@ -392,7 +392,42 @@ function M.inspect(source, filename, language)
     end
   end
 
-  return { previews = previews, unresolved = unresolved }
+  local misparsed = {}
+  local annotated_from
+  for node in root:iter_children() do
+    local line = node:start() + 1
+    local first = node:child(0)
+    if node:type() == 'annotation' then
+      annotated_from = annotated_from or line
+    elseif node:type() == 'prefix_expression' and first and first:type() == 'annotation' then
+      table.insert(misparsed, annotated_from or line)
+      annotated_from = nil
+    elseif annotated_from then
+      table.insert(misparsed, annotated_from)
+      annotated_from = nil
+    end
+  end
+  if annotated_from then
+    table.insert(misparsed, annotated_from)
+  end
+
+  return { previews = previews, unresolved = unresolved, misparsed = misparsed }
+end
+
+function M.describe_misparsed(lines)
+  if #lines == 0 then
+    return nil
+  end
+
+  local where
+  if #lines == 1 then
+    where = ('line %d is'):format(lines[1])
+  else
+    where = ('lines %s and %d are'):format(table.concat(lines, ', ', 1, #lines - 1), lines[#lines])
+  end
+
+  return ('%s not read as a declaration, so previews there are missing; '):format(where)
+    .. 'if a declaration starts there, the kotlin parser is outdated (see :checkhealth compose-preview)'
 end
 
 function M.scan(source, filename, language)

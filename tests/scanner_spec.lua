@@ -767,3 +767,69 @@ describe('scanner.inspect on aliased and qualified annotations', function()
     assert.are.same({ { provider = 'com.example.provider.MyProvider' } }, inspection.previews[1].method_params)
   end)
 end)
+
+describe('scanner.inspect on what the parser did not take for a declaration', function()
+  it('reports the line of an annotated expression at the top of the file', function()
+    local src = [[
+package com.example
+
+@Preview
+@Composable
+lost()
+
+@Preview
+@Composable
+fun KeptPreview() {}
+]]
+    local inspection = scanner.inspect(src, 'Foo.kt')
+
+    assert.are.same({ 3 }, inspection.misparsed)
+    assert.are.equal(1, #inspection.previews)
+  end)
+
+  it('reports every one of them', function()
+    local src = '@A\nfirst()\n\n@A\nfun kept() {}\n\n@A\nsecond()\n'
+    local inspection = scanner.inspect(src, 'Foo.kt')
+
+    assert.are.same({ 1, 7 }, inspection.misparsed)
+  end)
+
+  it('reports nothing for a file of declarations', function()
+    local src = [[
+package com.example
+
+@Suppress("unused")
+val answer = 42
+
+@Preview
+@Composable
+private fun FirstPreview() {}
+
+@Preview
+@Composable
+private fun SecondPreview() {}
+]]
+    local inspection = scanner.inspect(src, 'Foo.kt')
+
+    assert.are.same({}, inspection.misparsed)
+  end)
+end)
+
+describe('scanner.describe_misparsed', function()
+  it('says nothing when nothing was misparsed', function()
+    assert.is_nil(scanner.describe_misparsed({}))
+  end)
+
+  it('names the line and points to the health check', function()
+    local message = scanner.describe_misparsed({ 12 })
+
+    assert.is_truthy(message:find('line 12 ', 1, true))
+    assert.is_truthy(message:find(':checkhealth compose-preview', 1, true))
+  end)
+
+  it('names every line', function()
+    local message = scanner.describe_misparsed({ 12, 30, 41 })
+
+    assert.is_truthy(message:find('lines 12, 30 and 41 ', 1, true))
+  end)
+end)
