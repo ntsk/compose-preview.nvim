@@ -56,6 +56,7 @@ local CONTINUATIONS = {
 }
 
 local USE_SITE_TARGETS = {
+  all = true,
   delegate = true,
   field = true,
   file = true,
@@ -166,6 +167,7 @@ function M.tokens(source)
     table.insert(tokens, {
       kind = kind,
       text = text or source:sub(index, to),
+      word = kind == 'ident' and not text and source:sub(index, to) or nil,
       content = content,
       line = line,
       from = index,
@@ -243,8 +245,12 @@ local function is_symbol(token, text)
   return token ~= nil and token.kind == 'symbol' and token.text == text
 end
 
-local function is_ident(token, text)
-  return token ~= nil and token.kind == 'ident' and (text == nil or token.text == text)
+local function is_ident(token)
+  return token ~= nil and token.kind == 'ident'
+end
+
+local function is_word(token, text)
+  return token ~= nil and token.word == text
 end
 local function closing(tokens, index)
   local depth = 0
@@ -364,8 +370,8 @@ local function annotation(source, tokens, index)
   local target
 
   index = index + 1
-  if is_ident(tokens[index]) and USE_SITE_TARGETS[tokens[index].text] and is_symbol(tokens[index + 1], ':') then
-    target = tokens[index].text
+  if tokens[index] and USE_SITE_TARGETS[tokens[index].word] and is_symbol(tokens[index + 1], ':') then
+    target = tokens[index].word
     index = index + 2
   end
 
@@ -392,14 +398,15 @@ local function annotation(source, tokens, index)
 end
 
 local function has_context(tokens, index)
-  return is_ident(tokens[index], 'context') and is_symbol(tokens[index + 1], '(')
+  return is_word(tokens[index], 'context') and is_symbol(tokens[index + 1], '(')
 end
 
 local function starts_declaration(tokens, index)
   local token = tokens[index]
   local starts = is_symbol(token, '@')
     or has_context(tokens, index)
-    or (token.kind == 'ident' and (MODIFIERS[token.text] or DECLARATIONS[token.text]))
+    or MODIFIERS[token.word]
+    or DECLARATIONS[token.word]
   if not starts then
     return false
   end
@@ -409,9 +416,16 @@ local function starts_declaration(tokens, index)
     if not previous then
       return true
     end
-    local continues = previous.kind == 'symbol' and CONTINUES[previous.text]
-      or previous.kind == 'ident' and CONTINUING_WORDS[previous.text]
-    return not continues
+    if CONTINUING_WORDS[previous.word] then
+      return false
+    end
+    if previous.kind ~= 'symbol' or not CONTINUES[previous.text] then
+      return true
+    end
+    local before = tokens[index - 2]
+    return (previous.text == '+' or previous.text == '-')
+      and is_symbol(before, previous.text)
+      and before.to + 1 == previous.from
   end
 
   return is_symbol(previous, ';') or is_symbol(previous, '}')
@@ -443,7 +457,7 @@ local function path_until_line_end(tokens, index)
 
   while tokens[index] and not tokens[index].newline and not is_symbol(tokens[index], ';') do
     local token = tokens[index]
-    if is_ident(token, 'as') and is_ident(tokens[index + 1]) and not tokens[index + 1].newline then
+    if is_word(token, 'as') and is_ident(tokens[index + 1]) and not tokens[index + 1].newline then
       alias = tokens[index + 1].text
       index = index + 1
     elseif token.kind == 'ident' then
@@ -531,7 +545,7 @@ function M.read(source)
           vim.list_extend(annotations, entries)
         end
         index = math.max(after, index + 1)
-      elseif token.kind == 'ident' and MODIFIERS[token.text] then
+      elseif MODIFIERS[token.word] then
         index = index + 1
       elseif has_context(tokens, index) then
         index = closing(tokens, index + 1) + 1
@@ -541,7 +555,7 @@ function M.read(source)
     end
 
     local token = tokens[index]
-    local keyword = token and token.kind == 'ident' and token.text or nil
+    local keyword = token and token.word
 
     if not token then
       if annotated_line then
@@ -555,7 +569,7 @@ function M.read(source)
       local fqn, after, alias, wildcard = path_until_line_end(tokens, index + 1)
       table.insert(file.imports, { fqn = fqn, alias = alias, wildcard = wildcard })
       index = after
-    elseif keyword == 'fun' and not is_ident(tokens[index + 1], 'interface') then
+    elseif keyword == 'fun' and not is_word(tokens[index + 1], 'interface') then
       local read, at = read_function(source, tokens, index)
       if read then
         read.annotations = annotations
