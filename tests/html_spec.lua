@@ -168,6 +168,21 @@ describe('html.build', function()
     assert.is_truthy(page:find('<details class="log" open>', 1, true))
   end)
 
+  it('puts the failures of the previews after the output, where the page can scroll to them', function()
+    local page = build({ { name = 'B', ok = false, error = { message = 'NPE' } } }, {
+      log = { 'BUILD SUCCESSFUL' },
+      failures = { '', 'B: <NPE>', 'at Foo.kt:12' },
+    })
+
+    assert.is_truthy(page:find('BUILD SUCCESSFUL\n<span id="failures">\nB: &lt;NPE&gt;\nat Foo.kt:12</span>', 1, true))
+  end)
+
+  it('has nothing to scroll to when no preview failed', function()
+    local page = build({ { name = 'A', ok = true, image_src = 'a.png' } }, { log = { 'BUILD SUCCESSFUL' }, failures = {} })
+
+    assert.is_nil(page:find('id="failures"', 1, true))
+  end)
+
   it('keeps the log folded away when every preview rendered', function()
     local page = build({ { name = 'A', ok = true, image_src = 'a.png' } }, { log = { 'BUILD SUCCESSFUL in 3s' } })
 
