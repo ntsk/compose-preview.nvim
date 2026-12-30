@@ -118,6 +118,8 @@ vim.notify = function(message, level)
   elseif message:match('previews failed') then
     warning = message
     done = true
+  elseif message:match('not read from the source') then
+    failure = message
   elseif message:match('rendered %d+ previews') then
     done = true
   end
@@ -167,6 +169,25 @@ local function run(case)
     if variant:find('Test') then
       die(('%s: %s was detected as a variant'):format(case.file, variant))
     end
+  end
+
+  local inspection = require('compose-preview.scanner').inspect(
+    table.concat(vim.fn.readfile(vim.fs.joinpath(root, case.file)), '\n'),
+    case.file
+  )
+  local compiled = require('compose-preview.compiled')
+  local class = compiled.read(inspection.class_name, info.projectClassPath)
+  if not class then
+    die(('%s: the class %s was not found to check the previews against'):format(case.file, inspection.class_name))
+  end
+  if not vim.deep_equal(compiled.candidates(class), vim.fn.sort(vim.deepcopy(inspection.method_names))) then
+    die(
+      ('%s: the compiled class has previews on %s, the source on %s'):format(
+        case.file,
+        vim.inspect(compiled.candidates(class)),
+        vim.inspect(inspection.method_names)
+      )
+    )
   end
 
   if case.screenshots then

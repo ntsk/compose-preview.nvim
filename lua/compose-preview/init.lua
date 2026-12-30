@@ -1,3 +1,4 @@
+local compiled = require('compose-preview.compiled')
 local discovery = require('compose-preview.discovery')
 local gradle = require('compose-preview.gradle')
 local html = require('compose-preview.html')
@@ -290,6 +291,12 @@ function M.open(bufnr)
   end
 
   local function discover(paths, info)
+    local missed = compiled.describe(compiled.missed(job.inspection, info.projectClassPath))
+    if missed then
+      notify(missed, vim.log.levels.WARN)
+      progress.add(state, missed)
+    end
+
     if #job.inspection.unresolved == 0 then
       return render(paths, info)
     end
