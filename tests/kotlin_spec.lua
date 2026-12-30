@@ -47,6 +47,61 @@ fun AfterTypesPreview() {}
     assert.are.same({ 'build', 'AfterTypesPreview' }, found)
     assert.are.same({}, misread)
   end)
+
+  it('takes a body that ends in ++ or -- for the end of its declaration', function()
+    local source = [[
+var counter = 0
+
+fun next(): Int = counter++
+
+fun previous(): Int = counter--
+
+@Preview
+@Composable
+fun AfterCounterPreview() {}
+]]
+    local found, misread = names(source)
+
+    assert.are.same({ 'next', 'previous', 'AfterCounterPreview' }, found)
+    assert.are.same({}, misread)
+  end)
+
+  it('does not take a name in backticks for a keyword', function()
+    local source = [[
+val cast = other.`as`
+fun afterAs() {}
+
+val member = other.`in`
+@Preview
+@Composable
+fun AfterInPreview() {}
+]]
+    local file = kotlin.read(source)
+
+    assert.are.same({ 'afterAs', 'AfterInPreview' }, (names(source)))
+    assert.are.same(
+      { 'Preview', 'Composable' },
+      vim.tbl_map(function(annotation)
+        return annotation.path
+      end, file.functions[2].annotations)
+    )
+    assert.are.same({}, file.misread)
+  end)
+
+  it('reads an annotation with the all use-site target', function()
+    local source = [[
+@all:Marker
+val marked = 1
+
+@Preview
+@Composable
+fun AfterAllPreview() {}
+]]
+    local found, misread = names(source)
+
+    assert.are.same({ 'AfterAllPreview' }, found)
+    assert.are.same({}, misread)
+  end)
 end)
 
 describe('kotlin.read on declarations in any order', function()
