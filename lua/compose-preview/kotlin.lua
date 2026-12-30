@@ -49,6 +49,12 @@ local DECLARATIONS = {
   var = true,
 }
 
+local CONTINUATIONS = {
+  constructor = true,
+  get = true,
+  set = true,
+}
+
 local USE_SITE_TARGETS = {
   delegate = true,
   field = true,
@@ -539,7 +545,7 @@ function M.read(source)
         table.insert(file.misread, annotated_line)
       end
       index = next_declaration(tokens, at)
-    elseif DECLARATIONS[keyword] or keyword == 'get' or keyword == 'set' then
+    elseif DECLARATIONS[keyword] or CONTINUATIONS[keyword] then
       index = next_declaration(tokens, index)
     else
       if annotated_line then
