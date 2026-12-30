@@ -199,6 +199,19 @@ local function run(case)
     end
   end
 
+  local progress_path = vim.fn.glob(vim.fs.joinpath(work, '*', 'progress.js'), false, true)[1]
+  if not progress_path then
+    die(('%s: no progress.js was written for the page'):format(case.file))
+  end
+  if not table.concat(vim.fn.readfile(progress_path), '\n'):find('BUILD SUCCESSFUL', 1, true) then
+    die(('%s: the Gradle output did not reach progress.js'):format(case.file))
+  end
+
+  local page = table.concat(vim.fn.readfile(vim.fn.glob(vim.fs.joinpath(work, '*', 'index.html'), false, true)[1]), '\n')
+  if page:find('window.__composePreviewLoading = true', 1, true) then
+    die(('%s: the page was left in its loading state'):format(case.file))
+  end
+
   if warning then
     die(('%s: the plugin reported a failure the renderer did not: %s'):format(case.file, warning))
   end

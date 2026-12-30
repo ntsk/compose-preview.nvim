@@ -129,4 +129,52 @@ describe('html.build', function()
 
     assert.is_truthy(page:find('abc123', 1, true))
   end)
+
+  it('shows a loading card without an image or an error', function()
+    local page = build({ { name = 'GreetingPreview', label = 'Light', loading = true } })
+
+    assert.is_truthy(page:find('class="card loading"', 1, true))
+    assert.is_truthy(page:find('Light', 1, true))
+    assert.is_falsy(page:find('<img', 1, true))
+    assert.is_falsy(page:find('rendering failed', 1, true))
+  end)
+
+  it('does not mark a finished page as loading', function()
+    local page = build({ { name = 'GreetingPreview', ok = true, image_src = 'a.png' } }, { token = 'abc123' })
+
+    assert.is_falsy(page:find('window.__composePreviewLoading = true', 1, true))
+    assert.is_falsy(page:find('id="log"', 1, true))
+  end)
+
+  it('marks a loading page and gives it a step and a log to fill', function()
+    local page = build({}, { loading = true, step = 'building :app...', token = 'abc123' })
+
+    assert.is_truthy(page:find('window.__composePreviewLoading = true', 1, true))
+    assert.is_truthy(page:find('id="step"', 1, true))
+    assert.is_truthy(page:find('building :app...', 1, true))
+    assert.is_truthy(page:find('id="log"', 1, true))
+  end)
+
+  it('does not say there are no previews while loading', function()
+    local page = build({}, { loading = true })
+
+    assert.is_falsy(page:find('No @Preview to show', 1, true))
+  end)
+
+  it('shows the log of a failed run', function()
+    local page = build({}, {
+      global_error = 'Gradle failed (exit 1): Compilation error',
+      log = { '> Task :app:compileDebugKotlin FAILED', 'e: Foo.kt:3 <T> is not allowed' },
+    })
+
+    assert.is_truthy(page:find('Gradle failed (exit 1): Compilation error', 1, true))
+    assert.is_truthy(page:find('&gt; Task :app:compileDebugKotlin FAILED', 1, true))
+    assert.is_truthy(page:find('&lt;T&gt; is not allowed', 1, true))
+  end)
+
+  it('does not say there are no previews when the run failed', function()
+    local page = build({}, { global_error = 'Gradle failed', log = {} })
+
+    assert.is_falsy(page:find('No @Preview to show', 1, true))
+  end)
 end)

@@ -208,6 +208,23 @@ describe('view.items', function()
   end)
 end)
 
+describe('view.loading_items', function()
+  it('builds one loading item per preview with its label', function()
+    local previews = {
+      preview('com.example.FooKt.G', { name = 'Dark' }, 'G'),
+      preview('com.example.FooKt.Bare', {}, 'Bare'),
+    }
+
+    local items = view.loading_items(previews)
+
+    assert.are.equal(2, #items)
+    assert.are.equal('Dark', items[1].label)
+    assert.is_true(items[1].loading)
+    assert.are.equal('Bare', items[2].label)
+    assert.is_true(items[2].loading)
+  end)
+end)
+
 describe('view.failure_summary', function()
   local function failed(message)
     return { ok = false, error = { message = message } }
