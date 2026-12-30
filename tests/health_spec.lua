@@ -89,7 +89,8 @@ describe('health.evaluate', function()
   end)
 
   it('does not call a missing kotlin parser outdated', function()
-    local result = by_name(health.evaluate(env({ kotlin_parser = false, kotlin_parser_losses = { 'a function' } })))['treesitter']
+    local result =
+      by_name(health.evaluate(env({ kotlin_parser = false, kotlin_parser_losses = { 'a function' } })))['treesitter']
 
     assert.are.equal('error', result.status)
   end)
