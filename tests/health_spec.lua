@@ -7,8 +7,6 @@ local function env(overrides)
     java = '/jdk21/bin/java',
     java_version = 21,
     java_compiler = true,
-    kotlin_parser = true,
-    kotlin_parser_losses = {},
     executables = { curl = true, unzip = true },
     toolchain_installed = true,
     cache_dir = '/cache',
@@ -71,28 +69,8 @@ describe('health.evaluate', function()
     assert.are.equal('ok', by_name(health.evaluate(unknown)).java.status)
   end)
 
-  it('errors when the kotlin parser is missing', function()
-    local result = by_name(health.evaluate(env({ kotlin_parser = false })))['treesitter']
-
-    assert.are.equal('error', result.status)
-    assert.is_string(result.advice)
-  end)
-
-  it('warns when the kotlin parser is outdated, naming what it loses', function()
-    local losses = { 'the first kind of function', 'the second kind of function' }
-    local result = by_name(health.evaluate(env({ kotlin_parser_losses = losses })))['treesitter']
-
-    assert.are.equal('warn', result.status)
-    assert.is_truthy(result.message:find('the first kind of function', 1, true))
-    assert.is_truthy(result.message:find('the second kind of function', 1, true))
-    assert.is_truthy(result.advice:find('update', 1, true))
-  end)
-
-  it('does not call a missing kotlin parser outdated', function()
-    local result =
-      by_name(health.evaluate(env({ kotlin_parser = false, kotlin_parser_losses = { 'a function' } })))['treesitter']
-
-    assert.are.equal('error', result.status)
+  it('says nothing about a treesitter parser', function()
+    assert.is_nil(by_name(health.evaluate(env()))['treesitter'])
   end)
 
   it('errors when a required executable is missing', function()
@@ -119,40 +97,6 @@ describe('health.evaluate', function()
 
     assert.are.equal('ok', result.status)
     assert.is_truthy(result.message:find('download', 1, true))
-  end)
-end)
-
-describe('health.kotlin_parser_losses', function()
-  local function losing(pattern)
-    return function(source)
-      return source:find(pattern, 1, true) and 1 or 2
-    end
-  end
-
-  it('accepts a parser built from the current grammar', function()
-    assert.are.same({}, health.kotlin_parser_losses())
-  end)
-
-  it('reports a parser that loses the functions after an optional composable slot', function()
-    local losses = health.kotlin_parser_losses(losing('@Composable (() -> Unit)?'))
-
-    assert.are.equal(1, #losses)
-    assert.is_truthy(losses[1]:find('@Composable (() -> Unit)?', 1, true))
-  end)
-
-  it('reports a parser that loses an annotated function with a visibility modifier', function()
-    local losses = health.kotlin_parser_losses(losing('private fun'))
-
-    assert.are.equal(1, #losses)
-    assert.is_truthy(losses[1]:find('visibility modifier', 1, true))
-  end)
-
-  it('reports every kind of function a parser loses', function()
-    local losses = health.kotlin_parser_losses(function()
-      return 0
-    end)
-
-    assert.are.equal(2, #losses)
   end)
 end)
 
