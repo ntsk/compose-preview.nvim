@@ -1,5 +1,8 @@
 local M = {}
 
+local BYTE_ORDER_MARK = '\239\187\191'
+local CHAR_LITERAL_MAX = 10
+
 local IDENT_START = '[%a_\128-\255]'
 local IDENT = '^[%a_\128-\255][%w_\128-\255]*'
 
@@ -133,19 +136,13 @@ skip_string = function(source, index)
 end
 
 local function count_lines(source, from, to)
-  local count = 0
-  local found = source:find('\n', from, true)
-  while found and found <= to do
-    count = count + 1
-    found = source:find('\n', found + 1, true)
-  end
-  return count
+  return select(2, source:sub(from, to):gsub('\n', ''))
 end
 
 function M.tokens(source)
   local tokens = {}
   local length = #source
-  local index = 1
+  local index = source:sub(1, 3) == BYTE_ORDER_MARK and 4 or 1
   local line = 1
   local newline = true
 
@@ -202,8 +199,7 @@ function M.tokens(source)
       add('string', after - 1, nil, content)
     elseif char == "'" then
       local close = source:find("'", source:sub(index + 1, index + 1) == '\\' and index + 3 or index + 2, true)
-      local line_end = source:find('\n', index, true) or length + 1
-      add('char', (close and close < line_end) and close or index)
+      add('char', (close and close - index < CHAR_LITERAL_MAX) and close or index)
     elseif char == '`' then
       local close = source:find('`', index + 1, true) or length
       add('ident', close, source:sub(index + 1, close - 1))
@@ -375,18 +371,25 @@ local function annotation(source, tokens, index)
   return entries, index, target
 end
 
+local function has_context(tokens, index)
+  return is_ident(tokens[index], 'context') and is_symbol(tokens[index + 1], '(')
+end
+
 local function starts_declaration(tokens, index)
   local token = tokens[index]
-  if not token.newline then
+  local starts = is_symbol(token, '@')
+    or has_context(tokens, index)
+    or (token.kind == 'ident' and (MODIFIERS[token.text] or DECLARATIONS[token.text]))
+  if not starts then
     return false
   end
 
   local previous = tokens[index - 1]
-  if previous and previous.kind == 'symbol' and CONTINUES[previous.text] then
-    return false
+  if token.newline then
+    return not (previous and previous.kind == 'symbol' and CONTINUES[previous.text])
   end
 
-  return is_symbol(token, '@') or (token.kind == 'ident' and (MODIFIERS[token.text] or DECLARATIONS[token.text]))
+  return is_symbol(previous, ';') or is_symbol(previous, '}')
 end
 local function next_declaration(tokens, index)
   local depth = 0
@@ -442,6 +445,9 @@ local function read_function(source, tokens, index)
       cursor = cursor + 1
     elseif is_symbol(token, '.') or is_symbol(token, '?') then
       cursor = cursor + 1
+    elseif is_symbol(token, '@') then
+      local _, after = annotation(source, tokens, cursor)
+      cursor = math.max(after, cursor + 1)
     elseif is_symbol(token, '(') then
       if name then
         break
@@ -502,6 +508,8 @@ function M.read(source)
         index = math.max(after, index + 1)
       elseif token.kind == 'ident' and MODIFIERS[token.text] then
         index = index + 1
+      elseif has_context(tokens, index) then
+        index = closing(tokens, index + 1) + 1
       else
         break
       end
