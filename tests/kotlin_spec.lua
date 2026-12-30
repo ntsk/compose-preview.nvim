@@ -177,3 +177,88 @@ describe('kotlin.read on declarations in any order', function()
     end
   end)
 end)
+
+describe('kotlin.read on one declaration after another', function()
+  local CASES = dofile('tests/kotlin_cases.lua')
+  local HEAD = 'package com.example\n\n'
+  local TAIL = '\n\n@Preview\n@Composable\nfun Tail() {}\n'
+
+  local REWRITES = {
+    {
+      'as written',
+      function(source)
+        return source
+      end,
+    },
+    {
+      'with Windows line endings',
+      function(source)
+        return (source:gsub('\n', '\r\n'))
+      end,
+    },
+    {
+      'with a line comment after every line',
+      function(source)
+        return (source:gsub('\n', ' // { ( " \' @Preview fun\n'))
+      end,
+    },
+    {
+      'with a block comment before every line',
+      function(source)
+        return (source:gsub('\n', '\n/* } ) " \' // */ '))
+      end,
+    },
+    {
+      'with spaces and tabs after every line',
+      function(source)
+        return (source:gsub('\n', ' \t\n'))
+      end,
+    },
+    {
+      'with a byte order mark and no final newline',
+      function(source)
+        return '\239\187\191' .. (source:gsub('%s+$', ''))
+      end,
+    },
+  }
+
+  local function check(source, expected, label)
+    local file = kotlin.read(source)
+    local found = vim.tbl_map(function(declaration)
+      return declaration.name
+    end, file.functions)
+
+    assert.are.same(expected, found, label)
+    assert.are.same({}, file.misread, label)
+    assert.are.equal('com.example', file.package, label)
+    assert.are.same(
+      { 'Preview', 'Composable' },
+      vim.tbl_map(function(annotation)
+        return annotation.path
+      end, file.functions[#file.functions].annotations),
+      label
+    )
+  end
+
+  for _, rewrite in ipairs(REWRITES) do
+    it('finds the functions ' .. rewrite[1], function()
+      for number, case in ipairs(CASES) do
+        local source = rewrite[2](HEAD .. case[1] .. TAIL)
+        local expected = vim.list_extend(vim.deepcopy(case[2]), { 'Tail' })
+
+        check(source, expected, ('case %d:\n%s'):format(number, source))
+      end
+    end)
+  end
+
+  it('finds the functions of every pair of declarations', function()
+    for first, before in ipairs(CASES) do
+      for second, after in ipairs(CASES) do
+        local source = HEAD .. before[1] .. '\n' .. after[1] .. TAIL
+        local expected = vim.list_extend(vim.list_extend(vim.deepcopy(before[2]), after[2]), { 'Tail' })
+
+        check(source, expected, ('cases %d and %d:\n%s'):format(first, second, source))
+      end
+    end
+  end)
+end)
