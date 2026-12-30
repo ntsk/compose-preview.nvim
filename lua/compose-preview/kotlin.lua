@@ -93,13 +93,47 @@ local CONTINUING_WORDS = {
 
 local skip_string
 
+local function skip_comment(source, index)
+  local pair = source:sub(index, index + 1)
+  if pair == '//' then
+    return source:find('\n', index, true) or #source + 1
+  end
+  if pair ~= '/*' then
+    return nil
+  end
+
+  local depth = 1
+  local cursor = index + 2
+  while depth > 0 do
+    local from, to = source:find('[/*][/*]', cursor)
+    if not from then
+      return #source + 1
+    end
+    local two = source:sub(from, to)
+    if two == '/*' then
+      depth = depth + 1
+      cursor = to + 1
+    elseif two == '*/' then
+      depth = depth - 1
+      cursor = to + 1
+    else
+      cursor = from + 1
+    end
+  end
+
+  return cursor
+end
+
 local function skip_template(source, index)
   local depth = 1
   local length = #source
 
   while index <= length and depth > 0 do
     local char = source:sub(index, index)
-    if char == '{' then
+    local comment = char == '/' and skip_comment(source, index)
+    if comment then
+      index = comment
+    elseif char == '{' then
       depth = depth + 1
       index = index + 1
     elseif char == '}' then
@@ -190,28 +224,15 @@ function M.tokens(source)
     elseif char:match('%s') then
       index = index + 1
     elseif pair == '//' then
-      index = source:find('\n', index, true) or length + 1
+      index = skip_comment(source, index)
     elseif pair == '/*' then
-      local depth = 1
-      local cursor = index + 2
-      while cursor <= length and depth > 0 do
-        local two = source:sub(cursor, cursor + 1)
-        if two == '/*' then
-          depth = depth + 1
-          cursor = cursor + 2
-        elseif two == '*/' then
-          depth = depth - 1
-          cursor = cursor + 2
-        else
-          cursor = cursor + 1
-        end
-      end
-      local lines = count_lines(source, index, cursor - 1)
+      local after = skip_comment(source, index)
+      local lines = count_lines(source, index, after - 1)
       if lines > 0 then
         line = line + lines
         newline = true
       end
-      index = cursor
+      index = after
     elseif char == '"' then
       local after, content = skip_string(source, index)
       add('string', after - 1, nil, content)
