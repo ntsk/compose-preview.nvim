@@ -99,6 +99,11 @@ end
 
 local work = vim.fs.joinpath(cache, 'work')
 
+if not vim.startswith(require('compose-preview').log_path(), vim.fs.joinpath(root, '.tests')) then
+  io.stderr:write('e2e: the log would be written outside .tests; run this through `make e2e`\n')
+  os.exit(1)
+end
+
 local function find_results()
   local matches = vim.fn.glob(vim.fs.joinpath(work, '*', 'results.json'), false, true)
   return matches[1]

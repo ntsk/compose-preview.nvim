@@ -72,3 +72,11 @@ describe('log.write', function()
     assert.is_truthy(vim.fn.readfile(path)[1]:find('42', 1, true))
   end)
 end)
+
+describe('the log of the tests', function()
+  it('is kept apart from the log of the Neovim that is installed', function()
+    local root = vim.fn.fnamemodify(vim.fn.resolve(debug.getinfo(1, 'S').source:sub(2)), ':p:h:h')
+
+    assert.is_true(vim.startswith(log.default_path(), vim.fs.joinpath(root, '.tests')))
+  end)
+end)
