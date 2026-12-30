@@ -2,6 +2,7 @@ local discovery = require('compose-preview.discovery')
 local gradle = require('compose-preview.gradle')
 local html = require('compose-preview.html')
 local log = require('compose-preview.log')
+local progress = require('compose-preview.progress')
 local renderer = require('compose-preview.renderer')
 local scanner = require('compose-preview.scanner')
 local settings = require('compose-preview.settings')
@@ -12,6 +13,7 @@ local M = {}
 
 local OUTPUT_DIR_NAME = 'out'
 local PROGRESS_INTERVAL_NS = 2e9
+local PROGRESS_FLUSH_MS = 300
 
 M.config = {
   java = nil,
@@ -115,6 +117,7 @@ local function prepare(bufnr)
     output = vim.fs.joinpath(work, OUTPUT_DIR_NAME),
     metadata = vim.fs.joinpath(work, 'meta'),
     page = vim.fs.joinpath(work, 'index.html'),
+    progress_path = vim.fs.joinpath(work, 'progress.js'),
     info_path = vim.fs.joinpath(work, 'gradle-info.json'),
     results_path = vim.fs.joinpath(work, 'results.json'),
     settings_path = vim.fs.joinpath(work, 'settings.json'),
@@ -154,21 +157,24 @@ local function write_settings(job, paths, info)
   write(job.settings_path, vim.json.encode(built))
 end
 
-local function publish(job, results)
-  local items = view.items(job.previews, results, OUTPUT_DIR_NAME)
+local function write_page(job, opts)
   local token = tostring(vim.uv.hrtime())
 
+  opts.title = job.title
+  opts.token = token
+
+  write(job.page, html.build(opts))
   write(vim.fs.joinpath(job.work, 'token.js'), html.token_script(token))
-  write(
-    job.page,
-    html.build({
-      title = job.title,
-      items = items,
-      global_error = results.global_error,
-      generated_at = os.date('%H:%M:%S'),
-      token = token,
-    })
-  )
+end
+
+local function publish(job, results)
+  local items = view.items(job.previews, results, OUTPUT_DIR_NAME)
+
+  write_page(job, {
+    items = items,
+    global_error = results.global_error,
+    generated_at = os.date('%H:%M:%S'),
+  })
 
   local failure = view.failure_summary(items)
 
@@ -177,8 +183,6 @@ local function publish(job, results)
   else
     notify(('rendered %d previews'):format(#items))
   end
-
-  open_in_browser(job.page)
 end
 
 function M.open(bufnr)
@@ -205,11 +209,50 @@ function M.open(bufnr)
   )
 
   local java = M.config.java or renderer.find_java()
+  local state = progress.new()
+  local flush_pending = false
+
+  local function flush()
+    write(job.progress_path, progress.script(state))
+  end
+
+  local function output(line)
+    progress.add(state, line)
+
+    if flush_pending then
+      return
+    end
+
+    flush_pending = true
+    vim.defer_fn(function()
+      flush_pending = false
+      flush()
+    end, PROGRESS_FLUSH_MS)
+  end
+
+  local function step(message)
+    notify(message)
+    progress.step(state, message)
+    flush()
+  end
+
+  local function show_loading()
+    write_page(job, {
+      items = view.loading_items(job.previews),
+      loading = true,
+      step = state.step,
+    })
+  end
+
+  local function abort(message)
+    fail(message)
+    write_page(job, { items = {}, global_error = message, log = state.lines })
+  end
 
   local function render(paths, info)
     write_settings(job, paths, info)
 
-    notify(('rendering %d previews...'):format(#job.previews))
+    step(('rendering %d previews...'):format(#job.previews))
     renderer.render({
       java = java,
       classpath = paths.classpath,
@@ -218,7 +261,7 @@ function M.open(bufnr)
       timeout = M.config.timeout,
     }, function(render_err, results)
       if render_err then
-        return fail(render_err)
+        return abort(render_err)
       end
       publish(job, results)
     end)
@@ -229,7 +272,7 @@ function M.open(bufnr)
       return render(paths, info)
     end
 
-    notify('resolving preview annotations...')
+    step('resolving preview annotations...')
     discovery.run({
       java = java,
       classpath = paths.classpath,
@@ -240,7 +283,7 @@ function M.open(bufnr)
     }, function(discovery_err, discovered)
       if discovery_err then
         if #job.previews == 0 then
-          return fail(discovery_err)
+          return abort(discovery_err)
         end
         notify(discovery_err .. '; rendering only the previews read from the source', vim.log.levels.WARN)
         return render(paths, info)
@@ -248,16 +291,17 @@ function M.open(bufnr)
 
       local previews, unused = discovery.merge(job.inspection, discovered)
       if #previews == 0 then
-        return fail(discovery.describe_missing(unused))
+        return abort(discovery.describe_missing(unused))
       end
 
       job.previews = previews
+      show_loading()
       render(paths, info)
     end)
   end
 
   local function inspect(paths)
-    notify(('building %s...'):format(job.module == '' and ':' or job.module))
+    step(('building %s...'):format(job.module == '' and ':' or job.module))
 
     gradle.build_and_inspect({
       root = job.root,
@@ -267,18 +311,22 @@ function M.open(bufnr)
       java_home = M.config.gradle_java_home,
       fallback_java_home = renderer.java_home(java),
       on_progress = progress_reporter(),
+      on_output = output,
     }, function(gradle_err, info)
       if gradle_err then
-        return fail(gradle_err)
+        return abort(gradle_err)
       end
       discover(paths, info)
     end)
   end
 
-  notify('preparing toolchain...')
+  step('preparing toolchain...')
+  show_loading()
+  open_in_browser(job.page)
+
   toolchain.install({ cache_dir = M.config.cache_dir }, function(install_err, paths)
     if install_err then
-      return fail(install_err)
+      return abort(install_err)
     end
     inspect(paths)
   end)

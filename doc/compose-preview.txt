@@ -32,10 +32,11 @@ Android Studio installation are involved.
 The pipeline is:
 >
     find @Preview in the buffer with treesitter
+      -> open the page in a browser, with every preview loading
       -> resolve classpath and resource APK through Gradle
       -> run compose-preview-renderer (layoutlib)
       -> PNG + results.json
-      -> generate HTML and open it in a browser
+      -> the page reloads with the images
 <
 ==============================================================================
 2. REQUIREMENTS                                *compose-preview-requirements*
@@ -96,7 +97,11 @@ in place, so a single broken preview does not hide the others.
 
                                                             *:ComposePreview*
 :ComposePreview         Render every `@Preview` in the current buffer and open
-                        the result in a browser.
+                        the result in a browser. The page opens right away:
+                        the cards show as loading and the Gradle output
+                        scrolls above them until the images are ready. A run
+                        that fails leaves its error and that output on the
+                        page.
 
                                                          *:ComposePreviewLog*
 :ComposePreviewLog      Open the log file in a new tab and jump to the end.

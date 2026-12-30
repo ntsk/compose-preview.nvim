@@ -18,6 +18,12 @@ local function render_card(item)
   local title = M.escape(item.label or item.name or '(unnamed)')
   local body
 
+  if item.loading then
+    return ('<div class="card loading"><div class="card-title">%s</div><div class="card-body"><div class="skeleton"></div></div></div>'):format(
+      title
+    )
+  end
+
   if item.ok and item.image_src then
     body = ('<div class="card-body"><img src="%s" alt="%s"></div>'):format(M.escape(item.image_src), title)
   else
@@ -76,9 +82,14 @@ function M.build(opts)
 
   add('<header>')
   add(('<h1>%s</h1>'):format(M.escape(opts.title or 'Compose Preview')))
-  add(('<span class="meta">%d previews</span>'):format(#items))
+  if #items > 0 or not opts.global_error then
+    add(('<span class="meta">%d previews</span>'):format(#items))
+  end
   if opts.generated_at then
     add(('<span class="meta">%s</span>'):format(M.escape(opts.generated_at)))
+  end
+  if opts.loading then
+    add(('<span class="meta step" id="step">%s</span>'):format(M.escape(opts.step or '')))
   end
   add('</header>')
 
@@ -86,14 +97,24 @@ function M.build(opts)
     add(('<div class="banner">%s</div>'):format(M.escape(opts.global_error)))
   end
 
-  if #items == 0 then
-    add('<p class="empty">No @Preview to show.</p>')
-  else
+  if opts.loading or opts.log then
+    add(('<section class="%s"><h2>Build log</h2>'):format(opts.loading and 'log live' or 'log'))
+    add(('<pre id="log">%s</pre>'):format(M.escape(table.concat(opts.log or {}, '\n'))))
+    add('</section>')
+  end
+
+  if #items > 0 then
     add('<div class="grid">')
     for _, item in ipairs(items) do
       add(render_card(item))
     end
     add('</div>')
+  elseif not opts.loading and not opts.global_error then
+    add('<p class="empty">No @Preview to show.</p>')
+  end
+
+  if opts.loading then
+    add('<script>window.__composePreviewLoading = true;</script>')
   end
 
   if opts.token then

@@ -35,6 +35,36 @@ function M.task_line(line)
   return line:match('^>%s+Task%s+(:[%w:_%-%.]+)')
 end
 
+function M.line_reader(on_line)
+  local pending = ''
+
+  return function(data)
+    if not data then
+      if pending ~= '' then
+        on_line(pending)
+      end
+      pending = ''
+      return
+    end
+
+    pending = pending .. data
+
+    while true do
+      local finish = pending:find('\n', 1, true)
+      if not finish then
+        return
+      end
+
+      local line = pending:sub(1, finish - 1)
+      pending = pending:sub(finish + 1)
+
+      if line ~= '' then
+        on_line(line)
+      end
+    end
+  end
+end
+
 function M.find_project_root(path)
   local found = vim.fs.find('gradlew', {
     path = vim.fs.dirname(path),
@@ -155,21 +185,25 @@ function M.build_and_inspect(opts, on_done)
   })
 
   local function run(java_home, on_result)
+    local read = M.line_reader(function(line)
+      local task = M.task_line(line)
+      if opts.on_output or (task and opts.on_progress) then
+        vim.schedule(function()
+          if opts.on_output then
+            opts.on_output(line)
+          end
+          if task and opts.on_progress then
+            opts.on_progress(task)
+          end
+        end)
+      end
+    end)
+
     local system_opts = {
       cwd = opts.root,
       text = true,
       stdout = function(_, data)
-        if not data then
-          return
-        end
-        for line in data:gmatch('[^\n]+') do
-          local task = M.task_line(line)
-          if task and opts.on_progress then
-            vim.schedule(function()
-              opts.on_progress(task)
-            end)
-          end
-        end
+        read(data)
       end,
     }
 
@@ -196,6 +230,12 @@ function M.build_and_inspect(opts, on_done)
           result.stdout or ''
         )
       )
+
+      if opts.on_output then
+        for line in (result.stderr or ''):gmatch('[^\n]+') do
+          opts.on_output(line)
+        end
+      end
 
       if not retried and M.needs_newer_jvm(result) and opts.fallback_java_home then
         log.info('retrying with JAVA_HOME=' .. opts.fallback_java_home)

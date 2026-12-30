@@ -48,6 +48,21 @@ function M.items(previews, results, output_dir_name)
   return items
 end
 
+function M.loading_items(previews)
+  local items = {}
+
+  for _, preview in ipairs(previews) do
+    table.insert(items, {
+      name = preview.name,
+      label = (preview.params or {}).name or preview.name,
+      line = preview.line,
+      loading = true,
+    })
+  end
+
+  return items
+end
+
 function M.failure_summary(items)
   local failed = vim.tbl_filter(function(item)
     return not item.ok
