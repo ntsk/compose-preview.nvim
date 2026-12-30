@@ -74,6 +74,17 @@ local function progress_reporter()
   end
 end
 
+function M.source(bufnr)
+  local file = vim.api.nvim_buf_get_name(bufnr)
+  local lines
+  if vim.bo[bufnr].modified and vim.fn.filereadable(file) == 1 then
+    lines = vim.fn.readfile(file)
+  else
+    lines = vim.api.nvim_buf_get_lines(bufnr, 0, -1, false)
+  end
+  return table.concat(lines, '\n')
+end
+
 --- Resolves the buffer into everything the pipeline needs, or an error.
 local function prepare(bufnr)
   local file = vim.api.nvim_buf_get_name(bufnr)
@@ -81,7 +92,7 @@ local function prepare(bufnr)
     return nil, 'not a Kotlin file'
   end
 
-  local source = table.concat(vim.api.nvim_buf_get_lines(bufnr, 0, -1, false), '\n')
+  local source = M.source(bufnr)
   local inspection, scan_err = scanner.inspect(source, file)
   if not inspection then
     return nil, scan_err
