@@ -78,7 +78,16 @@ local CONTINUES = {
   ['|'] = true,
   [','] = true,
   ['.'] = true,
+  [':'] = true,
+  ['<'] = true,
   ['->'] = true,
+}
+
+local CONTINUING_WORDS = {
+  as = true,
+  ['else'] = true,
+  ['in'] = true,
+  is = true,
 }
 
 local skip_string
@@ -107,17 +116,18 @@ local function skip_template(source, index)
 
   return index
 end
-skip_string = function(source, index)
+skip_string = function(source, index, dollars)
   local length = #source
   local raw = source:sub(index, index + 2) == '"""'
   local from = index + (raw and 3 or 1)
   local cursor = from
+  local template = ('$'):rep(dollars or 1) .. '{'
 
   while cursor <= length do
     local char = source:sub(cursor, cursor)
 
-    if char == '$' and source:sub(cursor + 1, cursor + 1) == '{' then
-      cursor = skip_template(source, cursor + 2)
+    if char == '$' and source:sub(cursor, cursor + #template - 1) == template then
+      cursor = skip_template(source, cursor + #template)
     elseif raw then
       if source:sub(cursor, cursor + 2) == '"""' then
         local last = cursor + 2
@@ -202,6 +212,10 @@ function M.tokens(source)
       index = cursor
     elseif char == '"' then
       local after, content = skip_string(source, index)
+      add('string', after - 1, nil, content)
+    elseif char == '$' and source:find('^%$+"', index) then
+      local _, quote = source:find('^%$+"', index)
+      local after, content = skip_string(source, quote, quote - index)
       add('string', after - 1, nil, content)
     elseif char == "'" then
       local close = source:find("'", source:sub(index + 1, index + 1) == '\\' and index + 3 or index + 2, true)
@@ -392,7 +406,12 @@ local function starts_declaration(tokens, index)
 
   local previous = tokens[index - 1]
   if token.newline then
-    return not (previous and previous.kind == 'symbol' and CONTINUES[previous.text])
+    if not previous then
+      return true
+    end
+    local continues = previous.kind == 'symbol' and CONTINUES[previous.text]
+      or previous.kind == 'ident' and CONTINUING_WORDS[previous.text]
+    return not continues
   end
 
   return is_symbol(previous, ';') or is_symbol(previous, '}')
