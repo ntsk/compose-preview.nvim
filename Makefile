@@ -3,6 +3,8 @@ PLENARY := $(TESTS_DIR)/plenary.nvim
 KOTLIN_REPO := $(TESTS_DIR)/tree-sitter-kotlin
 KOTLIN_PARSER := $(TESTS_DIR)/parser/kotlin.so
 
+export XDG_STATE_HOME := $(CURDIR)/$(TESTS_DIR)/state
+
 .PHONY: test e2e deps clean
 
 test: deps
