@@ -1108,6 +1108,56 @@ fun LinePreview() {}
     assert.are.equal(14, previews[1].line)
   end)
 
+  it('reads the package of a file that starts with a byte order mark', function()
+    local src = '\239\187\191package com.example\n\n@Preview\n@Composable\nfun BomPreview() {}\n'
+    local previews = scanner.scan(src, 'Foo.kt')
+
+    assert.are.equal('com.example.FooKt.BomPreview', previews[1].method_fqn)
+  end)
+
+  it('reads a function with context parameters', function()
+    local body = [[
+@Preview
+@Composable
+context(scope: ColumnScope)
+fun OwnLinePreview() {}
+
+@Preview
+@Composable
+context(RowScope, BoxScope) private fun SameLinePreview() {}
+]]
+    assert.are.same({ 'OwnLinePreview', 'SameLinePreview' }, names(body))
+  end)
+
+  it('reads a function whose receiver is annotated or in parentheses', function()
+    local body = [[
+@Preview
+@Composable
+fun @receiver:Suppress("unused") String.AnnotatedPreview() {}
+
+@Preview
+@Composable
+fun (() -> Unit).ParenthesisedPreview() {}
+]]
+    assert.are.same({ 'AnnotatedPreview', 'ParenthesisedPreview' }, names(body))
+  end)
+
+  it('reads a declaration that starts on the line another one ends on', function()
+    local body = [[
+val width = 480; @Preview @Composable fun AfterSemicolonPreview() {}
+
+fun helper() {} @Preview @Composable fun AfterBlockPreview() {}
+
+val choice = if (wide) { 1 } else { 2 }
+val mapped = items.map { it } as List<Int>
+
+@Preview
+@Composable
+fun LastPreview() {}
+]]
+    assert.are.same({ 'AfterSemicolonPreview', 'AfterBlockPreview', 'LastPreview' }, names(body))
+  end)
+
   it('reads a file with Windows line endings', function()
     local src = 'package com.example\r\n\r\n@Preview\r\n@Composable\r\nfun CrlfPreview() {}\r\n'
     local previews = scanner.scan(src, 'Foo.kt')
