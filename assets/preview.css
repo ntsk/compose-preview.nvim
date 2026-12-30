@@ -1,4 +1,5 @@
 :root {
+  color-scheme: light dark;
   --bg: #ffffff;
   --fg: #1f2328;
   --muted: #656d76;
@@ -81,11 +82,63 @@ h1 { font-size: 18px; margin: 0; font-weight: 600; }
 }
 .banner { margin-bottom: 20px; }
 .error { border: none; border-radius: 0; }
-.error pre {
-  margin: 8px 0 0;
-  overflow-x: auto;
+.empty { color: var(--muted); }
+.step::before {
+  content: "";
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 6px;
+  border: 2px solid var(--border);
+  border-top-color: var(--muted);
+  border-radius: 50%;
+  animation: spin .8s linear infinite;
+}
+.skeleton {
+  width: 100%;
+  height: 160px;
+  border-radius: 6px;
+  background: linear-gradient(90deg, rgba(128,128,128,.14) 25%, rgba(128,128,128,.28) 50%, rgba(128,128,128,.14) 75%);
+  background-size: 200% 100%;
+  animation: shimmer 1.4s ease-in-out infinite;
+}
+.card.loading .card-body { background-image: none; }
+.log { margin-bottom: 24px; }
+.log-box { position: relative; }
+.copy {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  display: flex;
+  padding: 6px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--muted);
+  cursor: pointer;
+}
+.copy:hover { color: var(--fg); }
+.copy .icon-copied, .copy .icon-failed { display: none; }
+.copy.copied .icon-copy, .copy.failed .icon-copy { display: none; }
+.copy.copied .icon-copied, .copy.failed .icon-failed { display: block; }
+.copy.failed { color: var(--error-fg); }
+.log summary { font-size: 13px; font-weight: 600; color: var(--muted); cursor: pointer; }
+.log[open] summary { margin-bottom: 8px; }
+.log pre {
+  margin: 0;
+  padding: 12px;
+  max-height: 40vh;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--card);
   font-size: 12px;
+  line-height: 1.45;
   white-space: pre-wrap;
   word-break: break-word;
 }
-.empty { color: var(--muted); }
+@keyframes spin { to { transform: rotate(360deg); } }
+@keyframes shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .step::before, .skeleton { animation: none; }
+}

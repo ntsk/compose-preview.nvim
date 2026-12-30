@@ -65,6 +65,51 @@ describe('gradle.task_line', function()
   end)
 end)
 
+describe('gradle.line_reader', function()
+  local function collect()
+    local lines = {}
+    local read = gradle.line_reader(function(line)
+      table.insert(lines, line)
+    end)
+    return lines, read
+  end
+
+  it('hands over each complete line', function()
+    local lines, read = collect()
+
+    read('> Task :app:preBuild\n> Task :app:compileDebugKotlin\n')
+
+    assert.are.same({ '> Task :app:preBuild', '> Task :app:compileDebugKotlin' }, lines)
+  end)
+
+  it('joins a line that arrives in two chunks', function()
+    local lines, read = collect()
+
+    read('> Task :app:parseDebugLocalResources')
+    read(' FROM-CACHE\n> Task :lib:pre')
+    read('Build\n')
+
+    assert.are.same({ '> Task :app:parseDebugLocalResources FROM-CACHE', '> Task :lib:preBuild' }, lines)
+  end)
+
+  it('hands over an unfinished last line when the output ends', function()
+    local lines, read = collect()
+
+    read('BUILD SUCCESSFUL in 3s')
+    read(nil)
+
+    assert.are.same({ 'BUILD SUCCESSFUL in 3s' }, lines)
+  end)
+
+  it('skips empty lines', function()
+    local lines, read = collect()
+
+    read('one\n\n\ntwo\n')
+
+    assert.are.same({ 'one', 'two' }, lines)
+  end)
+end)
+
 describe('gradle.command', function()
   local function opts(extra)
     return vim.tbl_extend('force', {

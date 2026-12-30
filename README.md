@@ -29,10 +29,11 @@ rendered by the plugin.
 
 ```
 find @Preview in the .kt buffer with treesitter
+  -> open the page in a browser, with every preview loading
   -> resolve classpath and resource APK through Gradle
   -> run compose-preview-renderer (layoutlib)
   -> PNG + results.json
-  -> generate HTML and open it in a browser
+  -> the page reloads with the images
 ```
 
 Rendering uses the artifacts Google publishes below. All of them come from Google
@@ -110,8 +111,15 @@ require('compose-preview').setup({
 ```
 
 Every `@Preview` on a function becomes its own card. `@Preview(name = "...")` is
-used as the card heading. Previews that fail to render show their error message
-and stack trace in place, so one broken preview does not hide the others.
+used as the card heading. A preview that fails to render is marked on its own
+card, so one broken preview does not hide the others.
+
+The page opens as soon as the command runs. Until the images are ready the cards
+show as loading and the Gradle output scrolls in the build log above them, so a
+long build does not look like nothing happened. The log stays on the page: it
+folds away when every preview rendered, and stays open with the error messages
+and stack traces of the previews that failed, or with the Gradle output of a
+build that failed.
 
 ### Build variant
 

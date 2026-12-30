@@ -32,10 +32,11 @@ Android Studio installation are involved.
 The pipeline is:
 >
     find @Preview in the buffer with treesitter
+      -> open the page in a browser, with every preview loading
       -> resolve classpath and resource APK through Gradle
       -> run compose-preview-renderer (layoutlib)
       -> PNG + results.json
-      -> generate HTML and open it in a browser
+      -> the page reloads with the images
 <
 ==============================================================================
 2. REQUIREMENTS                                *compose-preview-requirements*
@@ -88,15 +89,21 @@ is not silent. Every task is recorded in the log regardless.
 
 Each `@Preview` becomes its own card in the generated page. When a preview
 declares a name, as in `@Preview(name = "Dark")`, that name is used as the card
-heading. Previews that fail to render show their error message and stack trace
-in place, so a single broken preview does not hide the others.
+heading. A preview that fails to render is marked on its own card, so a single
+broken preview does not hide the others. Its error message and stack trace are
+in the build log on the page.
 
 ==============================================================================
 5. COMMANDS                                        *compose-preview-commands*
 
                                                             *:ComposePreview*
 :ComposePreview         Render every `@Preview` in the current buffer and open
-                        the result in a browser.
+                        the result in a browser. The page opens right away:
+                        the cards show as loading and the Gradle output
+                        scrolls in the build log above them until the images
+                        are ready. The log folds away when every preview
+                        rendered and stays open when a preview or the build
+                        failed.
 
                                                          *:ComposePreviewLog*
 :ComposePreviewLog      Open the log file in a new tab and jump to the end.

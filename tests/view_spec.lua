@@ -208,6 +208,90 @@ describe('view.items', function()
   end)
 end)
 
+describe('view.loading_items', function()
+  it('builds one loading item per preview with its label', function()
+    local previews = {
+      preview('com.example.FooKt.G', { name = 'Dark' }, 'G'),
+      preview('com.example.FooKt.Bare', {}, 'Bare'),
+    }
+
+    local items = view.loading_items(previews)
+
+    assert.are.equal(2, #items)
+    assert.are.equal('Dark', items[1].label)
+    assert.is_true(items[1].loading)
+    assert.are.equal('Bare', items[2].label)
+    assert.is_true(items[2].loading)
+  end)
+end)
+
+describe('view.failure_lines', function()
+  local function failed(label, err)
+    return { name = 'X', label = label, ok = false, error = err }
+  end
+
+  it('returns nothing when every preview rendered', function()
+    assert.are.same({}, view.failure_lines({ { name = 'A', label = 'A', ok = true } }))
+  end)
+
+  it('heads each failure with the label of its card', function()
+    local lines = view.failure_lines({ failed('Dark', { message = 'java.lang.NullPointerException' }) })
+
+    assert.are.same({ '', 'Dark: java.lang.NullPointerException' }, lines)
+  end)
+
+  it('adds the stack trace line by line', function()
+    local lines =
+      view.failure_lines({ failed('Dark', { message = 'NPE', stack_trace = 'at Foo.kt:12\n\tat Bar.kt:3' }) })
+
+    assert.are.same({ '', 'Dark: NPE', 'at Foo.kt:12', '\tat Bar.kt:3' }, lines)
+  end)
+
+  it('adds the problems and their stack traces', function()
+    local lines = view.failure_lines({
+      failed('X', {
+        message = 'ERROR_NOT_INFLATED',
+        problems = { { message = 'uiState is null', stack_trace = 'at Oshirase.kt:12' } },
+      }),
+    })
+
+    assert.are.same({ '', 'X: ERROR_NOT_INFLATED', 'uiState is null', 'at Oshirase.kt:12' }, lines)
+  end)
+
+  it('does not repeat a problem that is the message or a stack trace already shown', function()
+    local lines = view.failure_lines({
+      failed('X', {
+        message = 'NPE',
+        stack_trace = 'at Foo.kt:12',
+        problems = { { message = 'NPE', stack_trace = 'at Foo.kt:12' } },
+      }),
+    })
+
+    assert.are.same({ '', 'X: NPE', 'at Foo.kt:12' }, lines)
+  end)
+
+  it('lists the missing classes', function()
+    local lines = view.failure_lines({
+      failed('X', { message = 'classes could not be loaded', missing_classes = { 'com.example.A', 'com.example.B' } }),
+    })
+
+    assert.are.same(
+      { '', 'X: classes could not be loaded', 'Missing classes:', 'com.example.A', 'com.example.B' },
+      lines
+    )
+  end)
+
+  it('says so when a failure carries no message', function()
+    assert.are.same({ '', 'X: rendering failed' }, view.failure_lines({ failed('X', { message = '' }) }))
+  end)
+
+  it('separates the failures of several previews', function()
+    local lines = view.failure_lines({ failed('A', { message = 'one' }), failed('B', { message = 'two' }) })
+
+    assert.are.same({ '', 'A: one', '', 'B: two' }, lines)
+  end)
+end)
+
 describe('view.failure_summary', function()
   local function failed(message)
     return { ok = false, error = { message = message } }
