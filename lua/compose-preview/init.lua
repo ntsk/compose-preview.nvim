@@ -167,13 +167,15 @@ local function write_page(job, opts)
   write(vim.fs.joinpath(job.work, 'token.js'), html.token_script(token))
 end
 
-local function publish(job, results)
+local function publish(job, results, output)
   local items = view.items(job.previews, results, OUTPUT_DIR_NAME)
 
   write_page(job, {
     items = items,
     global_error = results.global_error,
     generated_at = os.date('%H:%M:%S'),
+    log = output,
+    failures = view.failure_lines(items),
   })
 
   local failure = view.failure_summary(items)
@@ -263,7 +265,7 @@ function M.open(bufnr)
       if render_err then
         return abort(render_err)
       end
-      publish(job, results)
+      publish(job, results, state.lines)
     end)
   end
 

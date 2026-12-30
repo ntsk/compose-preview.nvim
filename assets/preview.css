@@ -81,13 +81,6 @@ h1 { font-size: 18px; margin: 0; font-weight: 600; }
 }
 .banner { margin-bottom: 20px; }
 .error { border: none; border-radius: 0; }
-.error pre {
-  margin: 8px 0 0;
-  overflow-x: auto;
-  font-size: 12px;
-  white-space: pre-wrap;
-  word-break: break-word;
-}
 .empty { color: var(--muted); }
 .step::before {
   content: "";
@@ -110,10 +103,13 @@ h1 { font-size: 18px; margin: 0; font-weight: 600; }
 }
 .card.loading .card-body { background-image: none; }
 .log { margin-bottom: 24px; }
-.log h2 { font-size: 13px; font-weight: 600; margin: 0 0 8px; color: var(--muted); }
+.log summary { font-size: 13px; font-weight: 600; color: var(--muted); cursor: pointer; }
+.log[open] summary { margin-bottom: 8px; }
 .log pre {
   margin: 0;
   padding: 12px;
+  max-height: 40vh;
+  overflow: auto;
   border: 1px solid var(--border);
   border-radius: 8px;
   background: var(--card);
@@ -122,7 +118,6 @@ h1 { font-size: 18px; margin: 0; font-weight: 600; }
   white-space: pre-wrap;
   word-break: break-word;
 }
-.log.live pre { max-height: 30vh; overflow: auto; }
 @keyframes spin { to { transform: rotate(360deg); } }
 @keyframes shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
 @media (prefers-reduced-motion: reduce) {

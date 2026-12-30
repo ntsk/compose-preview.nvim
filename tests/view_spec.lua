@@ -241,7 +241,8 @@ describe('view.failure_lines', function()
   end)
 
   it('adds the stack trace line by line', function()
-    local lines = view.failure_lines({ failed('Dark', { message = 'NPE', stack_trace = 'at Foo.kt:12\n\tat Bar.kt:3' }) })
+    local lines =
+      view.failure_lines({ failed('Dark', { message = 'NPE', stack_trace = 'at Foo.kt:12\n\tat Bar.kt:3' }) })
 
     assert.are.same({ '', 'Dark: NPE', 'at Foo.kt:12', '\tat Bar.kt:3' }, lines)
   end)

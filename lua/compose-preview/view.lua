@@ -63,6 +63,51 @@ function M.loading_items(previews)
   return items
 end
 
+function M.failure_lines(items)
+  local lines = {}
+
+  local function add_text(text)
+    for _, line in ipairs(vim.split(text, '\n')) do
+      table.insert(lines, line)
+    end
+  end
+
+  for _, item in ipairs(items) do
+    if not item.ok and not item.loading then
+      local err = item.error or {}
+      local headline = err.message
+      if not headline or headline == '' then
+        headline = 'rendering failed'
+      end
+
+      local shown = { [headline] = true }
+
+      local function add_once(text)
+        if text and text ~= '' and not shown[text] then
+          shown[text] = true
+          add_text(text)
+        end
+      end
+
+      table.insert(lines, '')
+      add_text(('%s: %s'):format(item.label or item.name or '(unnamed)', headline))
+      add_once(err.stack_trace)
+
+      for _, problem in ipairs(err.problems or {}) do
+        add_once(problem.message)
+        add_once(problem.stack_trace)
+      end
+
+      if err.missing_classes and #err.missing_classes > 0 then
+        table.insert(lines, 'Missing classes:')
+        vim.list_extend(lines, err.missing_classes)
+      end
+    end
+  end
+
+  return lines
+end
+
 function M.failure_summary(items)
   local failed = vim.tbl_filter(function(item)
     return not item.ok

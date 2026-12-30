@@ -8,6 +8,14 @@
   window.addEventListener('scroll', function () {
     sessionStorage.setItem(key, String(window.scrollY));
   });
+  var logBox = document.getElementById('log');
+  function scrollLog() {
+    if (!logBox) return;
+    var failures = document.getElementById('failures');
+    logBox.scrollTop = failures ? failures.offsetTop - logBox.offsetTop : logBox.scrollHeight;
+  }
+  scrollLog();
+  if (logBox && logBox.parentNode) logBox.parentNode.addEventListener('toggle', scrollLog);
   function probe(name, onload) {
     var script = document.createElement('script');
     script.src = name + '?t=' + Date.now();

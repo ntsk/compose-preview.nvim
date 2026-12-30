@@ -178,7 +178,10 @@ describe('html.build', function()
   end)
 
   it('has nothing to scroll to when no preview failed', function()
-    local page = build({ { name = 'A', ok = true, image_src = 'a.png' } }, { log = { 'BUILD SUCCESSFUL' }, failures = {} })
+    local page = build(
+      { { name = 'A', ok = true, image_src = 'a.png' } },
+      { log = { 'BUILD SUCCESSFUL' }, failures = {} }
+    )
 
     assert.is_nil(page:find('id="failures"', 1, true))
   end)
