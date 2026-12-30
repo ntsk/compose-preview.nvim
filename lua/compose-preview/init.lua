@@ -94,10 +94,7 @@ local function prepare(bufnr)
   end
 
   local source = M.source(bufnr)
-  local inspection, scan_err = scanner.inspect(source, file)
-  if not inspection then
-    return nil, scan_err
-  end
+  local inspection = scanner.inspect(source, file)
   local misparsed = scanner.describe_misparsed(inspection.misparsed)
   if #inspection.previews == 0 and #inspection.unresolved == 0 then
     local missing = discovery.describe_missing({})

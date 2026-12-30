@@ -28,7 +28,7 @@ rendered by the plugin.
 ## How it works
 
 ```
-find @Preview in the .kt buffer with treesitter
+find @Preview in the .kt buffer
   -> open the page in a browser, with every preview loading
   -> resolve classpath and resource APK through Gradle
   -> run compose-preview-renderer (layoutlib)
@@ -60,7 +60,6 @@ release under its own versioning.
 
 - macOS or Linux (Windows is not supported)
 - Neovim 0.11 or newer
-- The `kotlin` treesitter parser
 - **Java 21 or newer** (layoutlib is built as class file 65.0)
 - A Compose project with the Android SDK and a Gradle wrapper. Android
   application and library modules are supported, and the Android target of
@@ -92,8 +91,8 @@ use({
 
 Calling `setup()` is optional; the defaults work without it.
 
-Then run `:checkhealth compose-preview` to confirm Java, the Kotlin treesitter
-parser, and the external tools are in place.
+Then run `:checkhealth compose-preview` to confirm Java and the external tools
+are in place.
 
 ## Usage
 
@@ -158,8 +157,7 @@ numeric attributes are dropped for that preview and reported in the log as `WARN
 make test
 ```
 
-The first run fetches the test dependencies (plenary.nvim and a Kotlin treesitter
-parser) into `.tests/`.
+The first run fetches plenary.nvim, the one test dependency, into `.tests/`.
 
 `sample/` is a minimal Compose project used to verify the plugin end to end.
 

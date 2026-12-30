@@ -31,7 +31,7 @@ Android Studio installation are involved.
 
 The pipeline is:
 >
-    find @Preview in the buffer with treesitter
+    find @Preview in the buffer
       -> open the page in a browser, with every preview loading
       -> resolve classpath and resource APK through Gradle
       -> run compose-preview-renderer (layoutlib)
@@ -43,7 +43,6 @@ The pipeline is:
 
 - macOS or Linux; Windows is not supported
 - Neovim 0.11 or newer
-- The `kotlin` treesitter parser
 - Java 21 or newer, because layoutlib is built as class file 65.0
 - `curl` and `unzip` on PATH
 - A Compose project with the Android SDK and a Gradle wrapper
@@ -278,18 +277,13 @@ Run |:checkhealth| compose-preview to see where they were downloaded.
 11. TROUBLESHOOTING                         *compose-preview-troubleshooting*
 
 Run |:checkhealth| compose-preview first. It reports the Neovim version, the
-Java version actually found, the treesitter parser, the external tools, and
-whether the toolchain has been downloaded.
+Java version actually found, the external tools, and whether the toolchain
+has been downloaded.
 
-If a file shows fewer previews than it declares, the `kotlin` treesitter parser
-is outdated. Older revisions of the grammar lose the functions after a
-parameter typed `@Composable (() -> Unit)?`, and a function with two
-annotations and a visibility modifier when another function follows it.
-|:checkhealth| reports both, and |:ComposePreview| warns with the line when
-the file holds something the parser did not read as a declaration. Update the
-parser, for example with `:TSUpdate kotlin` when nvim-treesitter manages it.
-A parser built from release 0.3.8 of fwcd/tree-sitter-kotlin is not new
-enough; revision d6af96d of the grammar is known to work.
+The previews are read from the file by the plugin itself, without a treesitter
+parser. When annotations at the top of the file are not followed by a
+declaration it can read, |:ComposePreview| warns with the line, and the
+previews there are missing.
 
 |:ComposePreviewLog| opens the log. It records every step, the exact Gradle
 command that ran, and the complete Gradle output when a build fails.

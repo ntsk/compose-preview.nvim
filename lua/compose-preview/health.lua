@@ -58,27 +58,6 @@ function M.evaluate(env)
     add('java', 'ok', ('Java %d at %s'):format(env.java_version, env.java))
   end
 
-  if env.kotlin_parser and #(env.kotlin_parser_losses or {}) > 0 then
-    add(
-      'treesitter',
-      'warn',
-      ('the kotlin parser loses %s, so their previews are not found'):format(
-        table.concat(env.kotlin_parser_losses, ', and ')
-      ),
-      'update the kotlin parser, for example with `:TSUpdate kotlin` when nvim-treesitter manages it. '
-        .. 'Release 0.3.8 of the grammar is not new enough'
-    )
-  elseif env.kotlin_parser then
-    add('treesitter', 'ok', 'the kotlin parser is available')
-  else
-    add(
-      'treesitter',
-      'error',
-      'the kotlin treesitter parser is not available',
-      'install the kotlin parser however you manage treesitter parsers, and make sure it is on the runtimepath'
-    )
-  end
-
   for _, name in ipairs(REQUIRED_EXECUTABLES) do
     if env.executables[name] then
       add(name, 'ok', ('%s is executable'):format(name))
@@ -108,60 +87,6 @@ function M.java_has_compiler(path)
   return ('\n' .. (result.stdout or '') .. '\n'):find('\njdk.compiler[@\n]') ~= nil
 end
 
-local function kotlin_parser_available()
-  return pcall(vim.treesitter.get_string_parser, '', 'kotlin')
-end
-
--- Grammars from before https://github.com/fwcd/tree-sitter-kotlin/pull/294 lose
--- every function after a parameter of this type. A parser carries no version to
--- compare, so the check is whether it still finds the second function.
-local OPTIONAL_SLOT = 'fun a(b: @Composable (() -> Unit)? = null) {}\nfun c() {}\n'
-
-local ANNOTATED_WITH_VISIBILITY = '@A\n@B\nprivate fun a() {}\n\n@A\n@B\nprivate fun b() {}\n'
-
-local PARSER_SAMPLES = {
-  {
-    source = OPTIONAL_SLOT,
-    functions = 2,
-    loses = 'the functions after a parameter typed `@Composable (() -> Unit)?`',
-  },
-  {
-    source = ANNOTATED_WITH_VISIBILITY,
-    functions = 2,
-    loses = 'a function with two annotations and a visibility modifier when another function follows it',
-  },
-}
-
-local function count_functions(source)
-  local ok, parser = pcall(vim.treesitter.get_string_parser, source, 'kotlin')
-  if not ok then
-    return nil
-  end
-
-  local functions = 0
-  for child in parser:parse()[1]:root():iter_children() do
-    if child:type() == 'function_declaration' then
-      functions = functions + 1
-    end
-  end
-
-  return functions
-end
-
-function M.kotlin_parser_losses(count)
-  count = count or count_functions
-  local losses = {}
-
-  for _, sample in ipairs(PARSER_SAMPLES) do
-    local functions = count(sample.source)
-    if functions and functions < sample.functions then
-      table.insert(losses, sample.loses)
-    end
-  end
-
-  return losses
-end
-
 function M.probe(config)
   config = config or {}
   local java = config.java or renderer.find_java()
@@ -177,8 +102,6 @@ function M.probe(config)
     java = java,
     java_version = java and renderer.java_version(java) or nil,
     java_compiler = java and M.java_has_compiler(java),
-    kotlin_parser = kotlin_parser_available(),
-    kotlin_parser_losses = M.kotlin_parser_losses(),
     executables = executables,
     toolchain_installed = toolchain.is_installed({ cache_dir = config.cache_dir }),
     cache_dir = toolchain.paths({ cache_dir = config.cache_dir }).cache_dir,
