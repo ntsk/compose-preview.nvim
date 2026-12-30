@@ -86,8 +86,10 @@ local function prepare(bufnr)
   if not inspection then
     return nil, scan_err
   end
+  local misparsed = scanner.describe_misparsed(inspection.misparsed)
   if #inspection.previews == 0 and #inspection.unresolved == 0 then
-    return nil, discovery.describe_missing({})
+    local missing = discovery.describe_missing({})
+    return nil, misparsed and ('%s; %s'):format(missing, misparsed) or missing
   end
 
   local root = gradle.find_project_root(file)
@@ -110,6 +112,7 @@ local function prepare(bufnr)
     file = file,
     title = vim.fs.basename(file),
     inspection = inspection,
+    misparsed = misparsed,
     previews = inspection.previews,
     root = root,
     module = module,
@@ -212,6 +215,10 @@ function M.open(bufnr)
 
   local java = M.config.java or renderer.find_java()
   local state = progress.new()
+  if job.misparsed then
+    notify(job.misparsed, vim.log.levels.WARN)
+    progress.add(state, job.misparsed)
+  end
   local flush_pending = false
 
   local function flush()

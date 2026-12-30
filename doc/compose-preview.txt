@@ -285,10 +285,11 @@ If a file shows fewer previews than it declares, the `kotlin` treesitter parser
 is outdated. Older revisions of the grammar lose the functions after a
 parameter typed `@Composable (() -> Unit)?`, and a function with two
 annotations and a visibility modifier when another function follows it.
-|:checkhealth| reports both. Update the parser, for example with
-`:TSUpdate kotlin` when nvim-treesitter manages it. A parser built from
-release 0.3.8 of fwcd/tree-sitter-kotlin is not new enough; revision d6af96d
-of the grammar is known to work.
+|:checkhealth| reports both, and |:ComposePreview| warns with the line when
+the file holds something the parser did not read as a declaration. Update the
+parser, for example with `:TSUpdate kotlin` when nvim-treesitter manages it.
+A parser built from release 0.3.8 of fwcd/tree-sitter-kotlin is not new
+enough; revision d6af96d of the grammar is known to work.
 
 |:ComposePreviewLog| opens the log. It records every step, the exact Gradle
 command that ran, and the complete Gradle output when a build fails.
