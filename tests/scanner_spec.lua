@@ -1180,3 +1180,94 @@ fun AfterConstructorPreview() {}
     assert.are.equal(5, previews[1].line)
   end)
 end)
+
+describe('scanner on the ways to write annotation arguments', function()
+  local HEAD = table.concat({
+    'package p',
+    '',
+    'import androidx.compose.ui.tooling.preview.Preview',
+    'import androidx.compose.ui.tooling.preview.PreviewParameter',
+    'import q.Provider',
+    'import q.Other as Renamed',
+    '',
+    '',
+  }, '\n')
+
+  local PREVIEWS = {
+    { '@Preview(name = "a", widthDp = 100,)', { { name = 'a', widthDp = '100' } } },
+    { '@Preview(name="b",widthDp=1)', { { name = 'b', widthDp = '1' } } },
+    {
+      '@Preview(\n    name = "multi",\n    widthDp = 100,\n    heightDp = 200\n)',
+      { { name = 'multi', widthDp = '100', heightDp = '200' } },
+    },
+    { '@Preview(name = "a, b", group = "(g) {")', { { name = 'a, b', group = '(g) {' } } },
+    { '@Preview(name = "a" + "b", showBackground = true)', { { name = '"a" + "b"', showBackground = 'true' } } },
+    { '@Preview(name = """raw "name" here""")', { { name = 'raw "name" here' } } },
+    { '@Preview(name = "${1}")', { { name = '${1}' } } },
+    {
+      '@Preview(uiMode = Configuration.UI_MODE_NIGHT_YES or Configuration.UI_MODE_TYPE_NORMAL)',
+      { { uiMode = 'Configuration.UI_MODE_NIGHT_YES or Configuration.UI_MODE_TYPE_NORMAL' } },
+    },
+    {
+      '@Preview(device = "spec:width=411dp,height=891dp", locale = "ja")',
+      { { device = 'spec:width=411dp,height=891dp', locale = 'ja' } },
+    },
+    {
+      '@Preview(device = Devices.PIXEL_4, fontScale = 1.5f, backgroundColor = 0xFF00FF00)',
+      { { device = 'Devices.PIXEL_4', fontScale = '1.5f', backgroundColor = '0xFF00FF00' } },
+    },
+    { '@Preview(widthDp = WIDTH * 2, heightDp = max(1, 2))', { { widthDp = 'WIDTH * 2', heightDp = 'max(1, 2)' } } },
+    { '@Preview("positional")', { {} } },
+    { '@Preview(name = "x" /* why */, // note\n    widthDp = 1)', { { name = 'x', widthDp = '1' } } },
+    { '@Preview (name = "spaced")', { { name = 'spaced' } } },
+    { '@androidx.compose.ui.tooling.preview.Preview(name = "fqn")', { { name = 'fqn' } } },
+    { '@Preview(name = "first")\n@Preview(name = "second")', { { name = 'first' }, { name = 'second' } } },
+    { '@Preview(name = "x", showSystemUi = a == b)', { { name = 'x', showSystemUi = 'a == b' } } },
+  }
+
+  local PARAMETERS = {
+    { '@PreviewParameter(Provider::class) x: String', { { provider = 'q.Provider' } } },
+    {
+      '@PreviewParameter(provider = Provider::class, limit = 2) x: String',
+      { { provider = 'q.Provider', limit = '2' } },
+    },
+    {
+      '@PreviewParameter(limit = 3, provider = q.Provider::class) x: String',
+      { { provider = 'q.Provider', limit = '3' } },
+    },
+    { '@PreviewParameter(Renamed::class) x: String', { { provider = 'q.Other' } } },
+    { '@PreviewParameter(Local::class) x: String', { { provider = 'p.Local' } } },
+    { '@PreviewParameter(Provider :: class) x: String', { { provider = 'q.Provider' } } },
+    {
+      'modifier: Modifier = Modifier, @PreviewParameter(Provider::class) x: String',
+      { { provider = 'q.Provider' } },
+    },
+    { '\n    @PreviewParameter(Provider::class)\n    x: String,\n', { { provider = 'q.Provider' } } },
+    { 'x: String, content: @Composable () -> Unit = {}', {} },
+  }
+
+  it('reads the arguments of a preview', function()
+    for _, case in ipairs(PREVIEWS) do
+      local source = HEAD .. case[1] .. '\n@Composable\nfun A() {}\n'
+      local found = vim.tbl_map(function(preview)
+        return preview.params
+      end, scanner.scan(source, 'Foo.kt'))
+
+      assert.are.same(case[2], found, source)
+    end
+  end)
+
+  it('reads a preview written in brackets', function()
+    local previews = scanner.scan(HEAD .. '@[Preview(name = "bracket") Composable]\nfun A() {}\n', 'Foo.kt')
+
+    assert.are.same({ { name = 'bracket' } }, { previews[1].params })
+  end)
+
+  it('reads the provider of a parameter', function()
+    for _, case in ipairs(PARAMETERS) do
+      local source = HEAD .. '@Preview\n@Composable\nfun A(' .. case[1] .. ') {}\n'
+
+      assert.are.same(case[2], scanner.scan(source, 'Foo.kt')[1].method_params, source)
+    end
+  end)
+end)
