@@ -103,11 +103,12 @@ h1 { font-size: 18px; margin: 0; font-weight: 600; }
   animation: shimmer 1.4s ease-in-out infinite;
 }
 .card.loading .card-body { background-image: none; }
-.log { position: relative; margin-bottom: 24px; }
+.log { margin-bottom: 24px; }
+.log-box { position: relative; }
 .copy {
   position: absolute;
-  top: -5px;
-  right: 0;
+  top: 8px;
+  right: 8px;
   display: flex;
   padding: 6px;
   border: 1px solid var(--border);

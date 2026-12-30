@@ -15,8 +15,18 @@
     logBox.scrollTop = failures ? failures.offsetTop - logBox.offsetTop : logBox.scrollHeight;
   }
   scrollLog();
-  if (logBox && logBox.parentNode) logBox.parentNode.addEventListener('toggle', scrollLog);
+  var logSection = logBox && logBox.closest('details');
+  if (logSection) logSection.addEventListener('toggle', scrollLog);
   var copyButton = document.getElementById('copy-log');
+  function placeCopyButton() {
+    if (!copyButton || !logBox) return;
+    var scrolls = logBox.scrollHeight > logBox.clientHeight;
+    var bar = scrolls ? Math.max(14, logBox.offsetWidth - logBox.clientWidth) : 0;
+    copyButton.style.right = (8 + bar) + 'px';
+  }
+  placeCopyButton();
+  window.addEventListener('resize', placeCopyButton);
+  if (logSection) logSection.addEventListener('toggle', placeCopyButton);
   function copied(ok) {
     var state = ok ? 'copied' : 'failed';
     copyButton.classList.add(state);
@@ -64,6 +74,7 @@
     var pinned = log.scrollTop + log.clientHeight >= log.scrollHeight - 4;
     log.textContent = text;
     if (pinned) log.scrollTop = log.scrollHeight;
+    placeCopyButton();
   }
   function tick() {
     probe('token.js', function () {
