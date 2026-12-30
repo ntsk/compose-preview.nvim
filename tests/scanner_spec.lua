@@ -1158,6 +1158,20 @@ fun LastPreview() {}
     assert.are.same({ 'AfterSemicolonPreview', 'AfterBlockPreview', 'LastPreview' }, names(body))
   end)
 
+  it('takes an annotated constructor on its own line for part of the class', function()
+    local body = [[
+class Repository
+@Inject internal constructor(private val api: Api) {
+    fun load() {}
+}
+
+@Preview
+@Composable
+fun AfterConstructorPreview() {}
+]]
+    assert.are.same({ 'AfterConstructorPreview' }, names(body))
+  end)
+
   it('reads a file with Windows line endings', function()
     local src = 'package com.example\r\n\r\n@Preview\r\n@Composable\r\nfun CrlfPreview() {}\r\n'
     local previews = scanner.scan(src, 'Foo.kt')
