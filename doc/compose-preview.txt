@@ -285,6 +285,11 @@ parser. When annotations at the top of the file are not followed by a
 declaration it can read, |:ComposePreview| warns with the line, and the
 previews there are missing.
 
+After the build the class the file compiled to is read as well. A function
+that carries a preview there but was not read from the source is named in a
+warning. Its previews are missing from the page; please report the way the
+function is written.
+
 |:ComposePreviewLog| opens the log. It records every step, the exact Gradle
 command that ran, and the complete Gradle output when a build fails.
 Notifications only carry the first error line, so the log is where to look.

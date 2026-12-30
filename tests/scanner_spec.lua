@@ -1271,3 +1271,40 @@ describe('scanner on the ways to write annotation arguments', function()
     end
   end)
 end)
+
+describe('scanner.inspect on what the compiled class is checked against', function()
+  it('gives the class the file compiles to', function()
+    assert.are.equal('com.example.FooKt', scanner.inspect('package com.example\n', 'Foo.kt').class_name)
+    assert.are.equal('FooKt', scanner.inspect('fun a() {}\n', 'foo.kt').class_name)
+    assert.are.equal(
+      'com.example.Renamed',
+      scanner.inspect('@file:JvmName("Renamed")\npackage com.example\n', 'Foo.kt').class_name
+    )
+  end)
+
+  it('gives the method names of the functions it took for previews', function()
+    local source = [[
+package com.example
+
+@Preview
+@Composable
+fun Direct() {}
+
+@ThemePreviews
+@Composable
+fun Unresolved() {}
+
+@Preview
+@Composable
+@JvmName("renamed")
+fun Renamed() {}
+
+@Composable
+fun Plain() {}
+
+fun helper() {}
+]]
+
+    assert.are.same({ 'Direct', 'Unresolved', 'renamed' }, scanner.inspect(source, 'Foo.kt').method_names)
+  end)
+end)

@@ -94,7 +94,7 @@ local function imported_from_elsewhere(fqn)
   return false
 end
 
-local function may_be_a_preview(name, fqn)
+function M.may_be_a_preview(name, fqn)
   if NEVER_PREVIEWS[name] or imported_from_elsewhere(fqn) then
     return false
   end
@@ -121,7 +121,7 @@ local function preview_annotations(annotations, imports)
         table.insert(found, params)
         table.insert(slots, { preview = #found })
       end
-    elseif may_be_a_preview(entry.name, entry.fqn) then
+    elseif M.may_be_a_preview(entry.name, entry.fqn) then
       table.insert(unknown, entry.written)
       table.insert(slots, { unknown = true })
     end
@@ -199,8 +199,8 @@ local function file_class_name(filename)
   return stem:sub(1, 1):upper() .. stem:sub(2) .. 'Kt'
 end
 
-local function jvm_name(file)
-  for _, annotation in ipairs(file.file_annotations) do
+local function jvm_name(annotations)
+  for _, annotation in ipairs(annotations) do
     local argument = (annotation.arguments or {})[1]
     if argument and argument.string and argument.string ~= '' and last_segment(annotation.path) == 'JvmName' then
       return argument.string
@@ -212,12 +212,13 @@ function M.inspect(source, filename)
   local file = kotlin.read(source)
 
   local prefix = file.package
-  local class_name = jvm_name(file) or file_class_name(filename)
+  local class_name = jvm_name(file.file_annotations) or file_class_name(filename)
   local qualifier = prefix and (prefix .. '.' .. class_name) or class_name
   local context = { package = prefix, imports = imports(file) }
 
   local previews = {}
   local unresolved = {}
+  local method_names = {}
 
   for _, declaration in ipairs(file.functions) do
     local name = declaration.name
@@ -236,6 +237,10 @@ function M.inspect(source, filename)
       })
     end
 
+    if #found > 0 or #unknown > 0 then
+      table.insert(method_names, jvm_name(declaration.annotations) or name)
+    end
+
     if #unknown > 0 then
       table.insert(unresolved, {
         name = name,
@@ -248,7 +253,13 @@ function M.inspect(source, filename)
     end
   end
 
-  return { previews = previews, unresolved = unresolved, misparsed = file.misread }
+  return {
+    previews = previews,
+    unresolved = unresolved,
+    misparsed = file.misread,
+    class_name = qualifier,
+    method_names = method_names,
+  }
 end
 
 function M.describe_misparsed(lines)
