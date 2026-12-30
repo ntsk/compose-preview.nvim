@@ -222,3 +222,112 @@ describe('results.parse on a render that misses classes', function()
     assert.are.equal('java.lang.NullPointerException', preview.error.message)
   end)
 end)
+
+describe('results.mark_unloaded', function()
+  local NOT_FOUND = {
+    status = 'ERROR_INFLATION',
+    message = 'GreetingKt',
+    stack_trace = 'java.lang.ClassNotFoundException: GreetingKt\n\tat com.example.Loader.findClass(Loader.kt:79)',
+  }
+
+  local function failed(method, err)
+    return { preview_id = method .. '_0', method_fqn = method, ok = false, error = err }
+  end
+
+  local function rendered(method, image)
+    return { preview_id = method .. '_1', method_fqn = method, image_path = image, ok = true }
+  end
+
+  local function empty(path)
+    return path == 'empty.png'
+  end
+
+  it('fails a preview without an image to show when its class was not found', function()
+    local parsed = { previews = { failed('GreetingKt.A', NOT_FOUND), rendered('GreetingKt.B', 'empty.png') } }
+
+    results.mark_unloaded(parsed, empty)
+
+    assert.is_false(parsed.previews[2].ok)
+    assert.are.same(NOT_FOUND, parsed.previews[2].error)
+  end)
+
+  it('recognises the class in the message of a validation error', function()
+    local err = { status = 'VALIDATION_ERROR', message = "Class 'GreetingKt' could not be found on the classpath" }
+    local parsed = { previews = { rendered('GreetingKt.B', 'empty.png'), failed('GreetingKt.A', err) } }
+
+    results.mark_unloaded(parsed, empty)
+
+    assert.is_false(parsed.previews[1].ok)
+    assert.are.same(err, parsed.previews[1].error)
+  end)
+
+  it('keeps a preview that has an image to show', function()
+    local parsed = { previews = { failed('GreetingKt.A', NOT_FOUND), rendered('GreetingKt.B', 'drawn.png') } }
+
+    results.mark_unloaded(parsed, empty)
+
+    assert.is_true(parsed.previews[2].ok)
+    assert.is_nil(parsed.previews[2].error)
+  end)
+
+  it('keeps a composable that draws nothing', function()
+    local parsed = { previews = { rendered('GreetingKt.A', 'empty.png'), rendered('GreetingKt.B', 'empty.png') } }
+
+    results.mark_unloaded(parsed, empty)
+
+    assert.is_true(parsed.previews[1].ok)
+    assert.is_true(parsed.previews[2].ok)
+  end)
+
+  it('keeps it when the other preview failed for another reason', function()
+    local err = { message = 'boom', stack_trace = 'java.lang.IllegalStateException: boom' }
+    local parsed = { previews = { failed('GreetingKt.A', err), rendered('GreetingKt.B', 'empty.png') } }
+
+    results.mark_unloaded(parsed, empty)
+
+    assert.is_true(parsed.previews[2].ok)
+  end)
+
+  it('keeps it when the class that was not found is another one', function()
+    local parsed = { previews = { failed('GreetingKt.A', NOT_FOUND), rendered('OtherKt.B', 'empty.png') } }
+
+    results.mark_unloaded(parsed, empty)
+
+    assert.is_true(parsed.previews[2].ok)
+  end)
+
+  it('does not take a class for one whose name starts the same', function()
+    local parsed = { previews = { failed('Greeting.A', NOT_FOUND), rendered('Greeting.B', 'empty.png') } }
+
+    results.mark_unloaded(parsed, empty)
+
+    assert.is_true(parsed.previews[2].ok)
+  end)
+end)
+
+describe('results.is_empty_image', function()
+  local function png(width, height)
+    local path = vim.fn.tempname() .. '.png'
+    local file = assert(io.open(path, 'wb'))
+    file:write('\137PNG\r\n\26\n', '\0\0\0\13IHDR', '\0\0\0', string.char(width), '\0\0\0', string.char(height))
+    file:close()
+    return path
+  end
+
+  it('is true for the 1x1 image of a render that drew nothing', function()
+    assert.is_true(results.is_empty_image(png(1, 1)))
+  end)
+
+  it('is false for an image with something in it', function()
+    assert.is_false(results.is_empty_image(png(200, 1)))
+    assert.is_false(results.is_empty_image(png(1, 80)))
+  end)
+
+  it('is false for a file that is missing or not an image', function()
+    local path = vim.fn.tempname()
+    assert.is_false(results.is_empty_image(path))
+
+    vim.fn.writefile({ 'not an image' }, path)
+    assert.is_false(results.is_empty_image(path))
+  end)
+end)
