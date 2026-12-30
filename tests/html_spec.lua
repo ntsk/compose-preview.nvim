@@ -177,4 +177,23 @@ describe('html.build', function()
 
     assert.is_falsy(page:find('No @Preview to show', 1, true))
   end)
+
+  it('does not count the previews of a run that failed before rendering', function()
+    local page = build({}, { global_error = 'Gradle failed', log = {} })
+
+    assert.is_falsy(page:find('0 previews', 1, true))
+  end)
+
+  it('keeps the log of a loading page in a box that scrolls', function()
+    local page = build({}, { loading = true })
+
+    assert.is_truthy(page:find('class="log live"', 1, true))
+  end)
+
+  it('shows the log of a failed run in full', function()
+    local page = build({}, { global_error = 'Gradle failed', log = { 'BUILD FAILED' } })
+
+    assert.is_truthy(page:find('class="log"', 1, true))
+    assert.is_falsy(page:find('class="log live"', 1, true))
+  end)
 end)
