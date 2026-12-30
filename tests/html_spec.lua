@@ -35,7 +35,7 @@ describe('html.build', function()
     assert.is_truthy(page:find('GreetingPreview', 1, true))
   end)
 
-  it('shows an error message and no img for failed previews', function()
+  it('marks a failed preview on its card and leaves the details to the log', function()
     local page = build({
       {
         name = 'BrokenPreview',
@@ -44,8 +44,10 @@ describe('html.build', function()
       },
     })
 
-    assert.is_truthy(page:find('java.lang.NullPointerException', 1, true))
-    assert.is_truthy(page:find('at Foo.kt:12', 1, true))
+    assert.is_truthy(page:find('class="card failed"', 1, true))
+    assert.is_truthy(page:find('BrokenPreview', 1, true))
+    assert.is_nil(page:find('java.lang.NullPointerException', 1, true))
+    assert.is_nil(page:find('at Foo.kt:12', 1, true))
     assert.is_nil(page:find('<img', 1, true))
   end)
 
@@ -58,50 +60,11 @@ describe('html.build', function()
     assert.is_truthy(page:find('&lt;script&gt;', 1, true))
   end)
 
-  it('escapes HTML in error messages too', function()
-    local page = build({
-      { name = 'X', ok = false, error = { message = '<img src=x onerror=alert(1)>' } },
-    })
+  it('escapes HTML in the log', function()
+    local page = build({}, { log = { 'X: <img src=x onerror=alert(1)>' } })
 
     assert.is_nil(page:find('<img src=x', 1, true))
-  end)
-
-  it('never renders an empty error card', function()
-    local page = build({
-      { name = 'BlankError', ok = false, error = { message = '' } },
-    })
-
-    assert.is_nil(page:find('<strong></strong>', 1, true))
-  end)
-
-  it('shows render problems and their stack traces', function()
-    local page = build({
-      {
-        name = 'X',
-        ok = false,
-        error = {
-          message = 'ERROR_NOT_INFLATED',
-          problems = {
-            { message = 'uiState is null', stack_trace = 'at Oshirase.kt:12' },
-          },
-        },
-      },
-    })
-
-    assert.is_truthy(page:find('uiState is null', 1, true))
-    assert.is_truthy(page:find('at Oshirase.kt:12', 1, true))
-  end)
-
-  it('escapes HTML inside problems', function()
-    local page = build({
-      {
-        name = 'X',
-        ok = false,
-        error = { problems = { { message = '<img src=x onerror=alert(1)>' } } },
-      },
-    })
-
-    assert.is_nil(page:find('<img src=x', 1, true))
+    assert.is_truthy(page:find('&lt;img src=x', 1, true))
   end)
 
   it('says so when there are no previews', function()
@@ -184,16 +147,31 @@ describe('html.build', function()
     assert.is_falsy(page:find('0 previews', 1, true))
   end)
 
-  it('keeps the log of a loading page in a box that scrolls', function()
+  it('opens the log while loading', function()
     local page = build({}, { loading = true })
 
-    assert.is_truthy(page:find('class="log live"', 1, true))
+    assert.is_truthy(page:find('<details class="log" open>', 1, true))
   end)
 
-  it('shows the log of a failed run in full', function()
+  it('opens the log of a run that failed', function()
     local page = build({}, { global_error = 'Gradle failed', log = { 'BUILD FAILED' } })
 
-    assert.is_truthy(page:find('class="log"', 1, true))
-    assert.is_falsy(page:find('class="log live"', 1, true))
+    assert.is_truthy(page:find('<details class="log" open>', 1, true))
+  end)
+
+  it('opens the log when a preview failed', function()
+    local page = build({
+      { name = 'A', ok = true, image_src = 'a.png' },
+      { name = 'B', ok = false, error = { message = 'NPE' } },
+    }, { log = { 'BUILD SUCCESSFUL' } })
+
+    assert.is_truthy(page:find('<details class="log" open>', 1, true))
+  end)
+
+  it('keeps the log folded away when every preview rendered', function()
+    local page = build({ { name = 'A', ok = true, image_src = 'a.png' } }, { log = { 'BUILD SUCCESSFUL in 3s' } })
+
+    assert.is_truthy(page:find('<details class="log">', 1, true))
+    assert.is_truthy(page:find('BUILD SUCCESSFUL in 3s', 1, true))
   end)
 end)
