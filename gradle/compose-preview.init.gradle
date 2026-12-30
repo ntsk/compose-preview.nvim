@@ -209,6 +209,16 @@ def registerInfoTask = { p, kind ->
             }.files
         })
 
+        def compiledClasses = p.files(p.provider {
+            def current = plan.get()
+            if (!current.found || !current.tasks.contains(current.layout.compileTask)) {
+                return []
+            }
+            return p.tasks.named(current.layout.compileTask).map { task ->
+                task.hasProperty('destinationDirectory') ? [task.destinationDirectory] : []
+            }
+        })
+
         dependsOn plan.map { it.tasks }
         dependsOn dependencyFiles
 
@@ -257,9 +267,8 @@ def registerInfoTask = { p, kind ->
             def buildDirectory = buildDirectoryProperty.get().asFile
             def under = { String relative -> new File(buildDirectory, relative) }
 
-            def projectClasses = layout.classes
-                .collect { under(it) }
-                .findAll { it.isDirectory() }
+            def compiled = compiledClasses.files.findAll { it.isDirectory() }
+            def projectClasses = (compiled ?: layout.classes.collect { under(it) }.findAll { it.isDirectory() })
                 .collect { it.absolutePath }
 
             def javaClasses = [
