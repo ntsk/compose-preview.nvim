@@ -14,6 +14,20 @@ function M.escape(text)
   return (tostring(text):gsub('[&<>"\']', ENTITIES))
 end
 
+local ICON = '<svg class="%s" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" '
+  .. 'stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">%s</svg>'
+
+local COPY_BUTTON = table.concat({
+  '<button type="button" id="copy-log" class="copy" aria-label="Copy the build log" title="Copy">',
+  ICON:format(
+    'icon-copy',
+    '<rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 2.5h-6a2 2 0 0 0-2 2v6"/>'
+  ),
+  ICON:format('icon-copied', '<path d="M3 8.5l3.5 3.5L13 4.5"/>'),
+  ICON:format('icon-failed', '<path d="M4 4l8 8M12 4l-8 8"/>'),
+  '</button>',
+})
+
 local function render_card(item)
   local title = M.escape(item.label or item.name or '(unnamed)')
 
@@ -79,7 +93,7 @@ function M.build(opts)
     end
 
     add('<div class="log-box">')
-    add('<button type="button" id="copy-log" class="copy">Copy</button>')
+    add(COPY_BUTTON)
     add(('<pre id="log">%s</pre>'):format(text))
     add('</div>')
     add('</details>')

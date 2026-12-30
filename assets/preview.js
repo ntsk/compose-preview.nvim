@@ -18,8 +18,9 @@
   if (logBox && logBox.parentNode) logBox.parentNode.addEventListener('toggle', scrollLog);
   var copyButton = document.getElementById('copy-log');
   function copied(ok) {
-    copyButton.textContent = ok ? 'Copied' : 'Copy failed';
-    setTimeout(function () { copyButton.textContent = 'Copy'; }, 1500);
+    var state = ok ? 'copied' : 'failed';
+    copyButton.classList.add(state);
+    setTimeout(function () { copyButton.classList.remove(state); }, 1500);
   }
   function copyBySelection() {
     var range = document.createRange();
