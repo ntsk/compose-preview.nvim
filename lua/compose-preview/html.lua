@@ -78,7 +78,10 @@ function M.build(opts)
       text = ('%s\n<span id="failures">%s</span>'):format(text, M.escape(table.concat(opts.failures, '\n')))
     end
 
+    add('<div class="log-box">')
+    add('<button type="button" id="copy-log" class="copy">Copy</button>')
     add(('<pre id="log">%s</pre>'):format(text))
+    add('</div>')
     add('</details>')
   end
 

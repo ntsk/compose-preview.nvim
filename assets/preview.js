@@ -16,6 +16,31 @@
   }
   scrollLog();
   if (logBox && logBox.parentNode) logBox.parentNode.addEventListener('toggle', scrollLog);
+  var copyButton = document.getElementById('copy-log');
+  function copied(ok) {
+    copyButton.textContent = ok ? 'Copied' : 'Copy failed';
+    setTimeout(function () { copyButton.textContent = 'Copy'; }, 1500);
+  }
+  function copyBySelection() {
+    var range = document.createRange();
+    range.selectNodeContents(logBox);
+    var selection = window.getSelection();
+    selection.removeAllRanges();
+    selection.addRange(range);
+    var ok = false;
+    try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+    selection.removeAllRanges();
+    copied(ok);
+  }
+  if (copyButton && logBox) {
+    copyButton.addEventListener('click', function () {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(logBox.textContent).then(function () { copied(true); }, copyBySelection);
+      } else {
+        copyBySelection();
+      }
+    });
+  }
   function probe(name, onload) {
     var script = document.createElement('script');
     script.src = name + '?t=' + Date.now();
