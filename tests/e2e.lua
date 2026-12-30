@@ -220,6 +220,10 @@ local function run(case)
   print(('e2e: %s: %d previews rendered cleanly'):format(case.file, #results.previews))
 end
 
+local stale = vim.fs.joinpath(root, 'sample/app/build/tmp/kotlin-classes/debug/com/example/sample/GreetingKt.class')
+vim.fn.mkdir(vim.fs.dirname(stale), 'p')
+vim.fn.writefile({ 'left behind by a build with the Kotlin Gradle plugin' }, stale)
+
 for _, case in ipairs(CASES) do
   run(case)
 end
