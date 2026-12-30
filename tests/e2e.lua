@@ -79,7 +79,6 @@ local root = vim.fn.fnamemodify(vim.fn.resolve(debug.getinfo(1, 'S').source:sub(
 local cache = vim.fs.joinpath(root, '.tests', 'cache')
 
 vim.opt.runtimepath:prepend(root)
-vim.opt.runtimepath:prepend(vim.fs.joinpath(root, '.tests'))
 
 local function die(message)
   io.stderr:write('e2e: ' .. message .. '\n')

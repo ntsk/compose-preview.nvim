@@ -1,12 +1,32 @@
 local scanner = require('compose-preview.scanner')
 
-describe('scanner.scan without a parser', function()
-  it('returns nil and a message naming the missing parser', function()
-    local previews, err = scanner.scan('', 'Foo.kt', 'no_such_language')
+describe('scanner without a treesitter parser', function()
+  local original
 
-    assert.is_nil(previews)
-    assert.is_string(err)
-    assert.is_truthy(err:find('no_such_language', 1, true))
+  before_each(function()
+    original = vim.treesitter.get_string_parser
+    vim.treesitter.get_string_parser = function()
+      error('no parser for kotlin')
+    end
+  end)
+
+  after_each(function()
+    vim.treesitter.get_string_parser = original
+  end)
+
+  it('still reads the previews', function()
+    local src = 'package com.example\n\n@Preview\n@Composable\nfun GreetingPreview() {}\n'
+    local previews = scanner.scan(src, 'Foo.kt')
+
+    assert.are.equal(1, #previews)
+    assert.are.equal('com.example.FooKt.GreetingPreview', previews[1].method_fqn)
+  end)
+
+  it('still inspects the file', function()
+    local src = '@Themes\n@Composable\nfun GreetingPreview() {}\n'
+    local inspection = scanner.inspect(src, 'Foo.kt')
+
+    assert.are.equal(1, #inspection.unresolved)
   end)
 end)
 
@@ -328,13 +348,6 @@ fun Greeting() {
 end)
 
 describe('scanner.inspect', function()
-  it('returns nil and a message naming the missing parser', function()
-    local inspection, err = scanner.inspect('', 'Foo.kt', 'no_such_language')
-
-    assert.is_nil(inspection)
-    assert.is_truthy(err:find('no_such_language', 1, true))
-  end)
-
   it('returns the same previews as scan', function()
     local src = [[
 package com.example
@@ -820,16 +833,441 @@ describe('scanner.describe_misparsed', function()
     assert.is_nil(scanner.describe_misparsed({}))
   end)
 
-  it('names the line and points to the health check', function()
+  it('names the line and what is missing', function()
     local message = scanner.describe_misparsed({ 12 })
 
     assert.is_truthy(message:find('line 12 ', 1, true))
-    assert.is_truthy(message:find(':checkhealth compose-preview', 1, true))
+    assert.is_truthy(message:find('previews', 1, true))
+    assert.is_nil(message:find('parser', 1, true))
   end)
 
   it('names every line', function()
     local message = scanner.describe_misparsed({ 12, 30, 41 })
 
     assert.is_truthy(message:find('lines 12, 30 and 41 ', 1, true))
+  end)
+end)
+
+describe('scanner on source that is easy to misread', function()
+  local HEAD = 'package com.example\n\n'
+
+  local function names(body)
+    local inspection = scanner.inspect(HEAD .. body, 'Foo.kt')
+    assert.are.same({}, inspection.misparsed)
+    return vim.tbl_map(function(preview)
+      return preview.name
+    end, inspection.previews)
+  end
+
+  it('reads a function with two annotations and a visibility modifier before another', function()
+    local body = [[
+@Preview
+@Composable
+private fun FirstPreview() {
+    Item(Data.SHORT) {}
+}
+
+@Preview
+@Composable
+private fun SecondPreview() {
+    Item(Data.LONG) {}
+}
+]]
+    assert.are.same({ 'FirstPreview', 'SecondPreview' }, names(body))
+  end)
+
+  it('reads the function after a parameter that is an optional composable slot', function()
+    local body = [[
+@Composable
+fun Card(content: @Composable (() -> Unit)? = null) {}
+
+@Preview
+@Composable
+fun CardPreview() {}
+]]
+    assert.are.same({ 'CardPreview' }, names(body))
+  end)
+
+  it('reads the function after an annotation class with several annotations', function()
+    local body = [[
+@Themes
+@PreviewLightDark
+@Preview(name = "Wide", widthDp = WIDE)
+annotation class GreetingPreviews
+
+@Preview
+@Composable
+fun GreetingPreview() {}
+]]
+    assert.are.same({ 'GreetingPreview' }, names(body))
+  end)
+
+  it('does not count the brackets in strings', function()
+    local body = [[
+@Preview
+@Composable
+fun FirstPreview() {
+    Text("an open brace { and a paren (")
+    Text("a template ${names.joinToString { "{$it" }} here")
+    Text('{'.toString() + '\'' + '"')
+}
+
+@Preview
+@Composable
+fun SecondPreview() {}
+]]
+    assert.are.same({ 'FirstPreview', 'SecondPreview' }, names(body))
+  end)
+
+  it('does not count the brackets in a raw string', function()
+    local body = 'val json = """\n  { "open": "{{{", "quote": "\\"" \n  ${value("}")}\n"""\n\n'
+      .. '@Preview\n@Composable\nfun AfterRawPreview() {}\n'
+    assert.are.same({ 'AfterRawPreview' }, names(body))
+  end)
+
+  it('does not count the brackets in comments, nested ones included', function()
+    local body = [[
+// an open brace {
+/* a block { with /* a nested { one */ still inside { */
+@Preview
+@Composable
+fun AfterCommentsPreview() {
+    // }
+}
+
+@Preview
+@Composable
+fun LastPreview() {}
+]]
+    assert.are.same({ 'AfterCommentsPreview', 'LastPreview' }, names(body))
+  end)
+
+  it('ignores a preview that is commented out or quoted', function()
+    local body = [[
+// @Preview
+// @Composable
+// fun LinePreview() {}
+
+/*
+@Preview
+@Composable
+fun BlockPreview() {}
+*/
+
+val sample = """
+@Preview
+@Composable
+fun QuotedPreview() {}
+"""
+
+@Preview
+@Composable
+fun RealPreview() {}
+]]
+    assert.are.same({ 'RealPreview' }, names(body))
+  end)
+
+  it('reads functions with expression bodies', function()
+    local body = [[
+@Preview
+@Composable
+private fun FirstPreview() = Greeting("first")
+
+@Preview
+@Composable
+private fun SecondPreview() =
+    Greeting("second")
+        .also { println(it) }
+
+@Preview
+@Composable
+fun ThirdPreview() = MaterialTheme {
+    Greeting("third")
+}
+
+@Preview
+@Composable
+fun LastPreview() = Greeting("a" +
+    "b")
+]]
+    assert.are.same({ 'FirstPreview', 'SecondPreview', 'ThirdPreview', 'LastPreview' }, names(body))
+  end)
+
+  it('reads a function with type parameters, a receiver and a return type', function()
+    local body = [[
+@Preview
+@Composable
+fun <T : Comparable<T>> GenericPreview(): Unit where T : Any {}
+
+@Preview
+@Composable
+fun ColumnScope.ReceiverPreview() {}
+
+@Preview
+@Composable
+fun <K, V> Map<K, List<V>>.BothPreview(): Map<K, V>? = null
+
+@Preview
+@Composable
+fun `quoted name`() {}
+]]
+    assert.are.same({ 'GenericPreview', 'ReceiverPreview', 'BothPreview', 'quoted name' }, names(body))
+  end)
+
+  it('reads the function after declarations of other kinds', function()
+    local body = [[
+const val WIDTH = 480
+
+val title: String
+    get() = "title"
+
+var count = 0
+    @Synchronized set
+
+typealias Slot = @Composable () -> Unit
+
+data class Item(val name: String) {
+    @Preview
+    @Composable
+    fun NestedPreview() {}
+}
+
+object Samples {
+    val first = Item("first")
+}
+
+sealed interface State
+
+enum class Mode { Light, Dark }
+
+fun interface Action {
+    fun run()
+}
+
+@Preview
+@Composable
+fun AfterEverythingPreview() {}
+]]
+    assert.are.same({ 'AfterEverythingPreview' }, names(body))
+  end)
+
+  it('reads parameters with defaults that hold brackets and lambdas', function()
+    local body = [[
+@Preview
+@Composable
+fun SlotPreview(
+    modifier: Modifier = Modifier.padding(8.dp),
+    content: @Composable () -> Unit = { Text("{") },
+    onClick: (Int) -> Unit = {},
+) {
+    content()
+}
+
+@Preview
+@Composable
+fun AfterSlotPreview() {}
+]]
+    assert.are.same({ 'SlotPreview', 'AfterSlotPreview' }, names(body))
+  end)
+
+  it('reads arguments that hold commas, brackets and line breaks', function()
+    local src = HEAD
+      .. [[
+@Preview(
+    name = "wide, (dark)",
+    widthDp = max(320, 480),
+    showBackground = true,
+)
+@Composable
+fun ArgumentsPreview() {}
+]]
+    local previews = scanner.scan(src, 'Foo.kt')
+
+    assert.are.equal(1, #previews)
+    assert.are.same({ name = 'wide, (dark)', widthDp = 'max(320, 480)', showBackground = 'true' }, previews[1].params)
+  end)
+
+  it('gives the line of the name, counting the lines of strings and comments', function()
+    local src = HEAD
+      .. [[
+/*
+ * two
+ * lines
+ */
+val text = """
+one
+two
+"""
+
+@Preview
+@Composable
+fun LinePreview() {}
+]]
+    local previews = scanner.scan(src, 'Foo.kt')
+
+    assert.are.equal(14, previews[1].line)
+  end)
+
+  it('reads the package of a file that starts with a byte order mark', function()
+    local src = '\239\187\191package com.example\n\n@Preview\n@Composable\nfun BomPreview() {}\n'
+    local previews = scanner.scan(src, 'Foo.kt')
+
+    assert.are.equal('com.example.FooKt.BomPreview', previews[1].method_fqn)
+  end)
+
+  it('reads a function with context parameters', function()
+    local body = [[
+@Preview
+@Composable
+context(scope: ColumnScope)
+fun OwnLinePreview() {}
+
+@Preview
+@Composable
+context(RowScope, BoxScope) private fun SameLinePreview() {}
+]]
+    assert.are.same({ 'OwnLinePreview', 'SameLinePreview' }, names(body))
+  end)
+
+  it('reads a function whose receiver is annotated or in parentheses', function()
+    local body = [[
+@Preview
+@Composable
+fun @receiver:Suppress("unused") String.AnnotatedPreview() {}
+
+@Preview
+@Composable
+fun (() -> Unit).ParenthesisedPreview() {}
+]]
+    assert.are.same({ 'AnnotatedPreview', 'ParenthesisedPreview' }, names(body))
+  end)
+
+  it('reads a declaration that starts on the line another one ends on', function()
+    local body = [[
+val width = 480; @Preview @Composable fun AfterSemicolonPreview() {}
+
+fun helper() {} @Preview @Composable fun AfterBlockPreview() {}
+
+val choice = if (wide) { 1 } else { 2 }
+val mapped = items.map { it } as List<Int>
+
+@Preview
+@Composable
+fun LastPreview() {}
+]]
+    assert.are.same({ 'AfterSemicolonPreview', 'AfterBlockPreview', 'LastPreview' }, names(body))
+  end)
+
+  it('takes an annotated constructor on its own line for part of the class', function()
+    local body = [[
+class Repository
+@Inject internal constructor(private val api: Api) {
+    fun load() {}
+}
+
+@Preview
+@Composable
+fun AfterConstructorPreview() {}
+]]
+    assert.are.same({ 'AfterConstructorPreview' }, names(body))
+  end)
+
+  it('reads a file with Windows line endings', function()
+    local src = 'package com.example\r\n\r\n@Preview\r\n@Composable\r\nfun CrlfPreview() {}\r\n'
+    local previews = scanner.scan(src, 'Foo.kt')
+
+    assert.are.equal('com.example.FooKt.CrlfPreview', previews[1].method_fqn)
+    assert.are.equal(5, previews[1].line)
+  end)
+end)
+
+describe('scanner on the ways to write annotation arguments', function()
+  local HEAD = table.concat({
+    'package p',
+    '',
+    'import androidx.compose.ui.tooling.preview.Preview',
+    'import androidx.compose.ui.tooling.preview.PreviewParameter',
+    'import q.Provider',
+    'import q.Other as Renamed',
+    '',
+    '',
+  }, '\n')
+
+  local PREVIEWS = {
+    { '@Preview(name = "a", widthDp = 100,)', { { name = 'a', widthDp = '100' } } },
+    { '@Preview(name="b",widthDp=1)', { { name = 'b', widthDp = '1' } } },
+    {
+      '@Preview(\n    name = "multi",\n    widthDp = 100,\n    heightDp = 200\n)',
+      { { name = 'multi', widthDp = '100', heightDp = '200' } },
+    },
+    { '@Preview(name = "a, b", group = "(g) {")', { { name = 'a, b', group = '(g) {' } } },
+    { '@Preview(name = "a" + "b", showBackground = true)', { { name = '"a" + "b"', showBackground = 'true' } } },
+    { '@Preview(name = """raw "name" here""")', { { name = 'raw "name" here' } } },
+    { '@Preview(name = "${1}")', { { name = '${1}' } } },
+    {
+      '@Preview(uiMode = Configuration.UI_MODE_NIGHT_YES or Configuration.UI_MODE_TYPE_NORMAL)',
+      { { uiMode = 'Configuration.UI_MODE_NIGHT_YES or Configuration.UI_MODE_TYPE_NORMAL' } },
+    },
+    {
+      '@Preview(device = "spec:width=411dp,height=891dp", locale = "ja")',
+      { { device = 'spec:width=411dp,height=891dp', locale = 'ja' } },
+    },
+    {
+      '@Preview(device = Devices.PIXEL_4, fontScale = 1.5f, backgroundColor = 0xFF00FF00)',
+      { { device = 'Devices.PIXEL_4', fontScale = '1.5f', backgroundColor = '0xFF00FF00' } },
+    },
+    { '@Preview(widthDp = WIDTH * 2, heightDp = max(1, 2))', { { widthDp = 'WIDTH * 2', heightDp = 'max(1, 2)' } } },
+    { '@Preview("positional")', { {} } },
+    { '@Preview(name = "x" /* why */, // note\n    widthDp = 1)', { { name = 'x', widthDp = '1' } } },
+    { '@Preview (name = "spaced")', { { name = 'spaced' } } },
+    { '@androidx.compose.ui.tooling.preview.Preview(name = "fqn")', { { name = 'fqn' } } },
+    { '@Preview(name = "first")\n@Preview(name = "second")', { { name = 'first' }, { name = 'second' } } },
+    { '@Preview(name = "x", showSystemUi = a == b)', { { name = 'x', showSystemUi = 'a == b' } } },
+  }
+
+  local PARAMETERS = {
+    { '@PreviewParameter(Provider::class) x: String', { { provider = 'q.Provider' } } },
+    {
+      '@PreviewParameter(provider = Provider::class, limit = 2) x: String',
+      { { provider = 'q.Provider', limit = '2' } },
+    },
+    {
+      '@PreviewParameter(limit = 3, provider = q.Provider::class) x: String',
+      { { provider = 'q.Provider', limit = '3' } },
+    },
+    { '@PreviewParameter(Renamed::class) x: String', { { provider = 'q.Other' } } },
+    { '@PreviewParameter(Local::class) x: String', { { provider = 'p.Local' } } },
+    { '@PreviewParameter(Provider :: class) x: String', { { provider = 'q.Provider' } } },
+    {
+      'modifier: Modifier = Modifier, @PreviewParameter(Provider::class) x: String',
+      { { provider = 'q.Provider' } },
+    },
+    { '\n    @PreviewParameter(Provider::class)\n    x: String,\n', { { provider = 'q.Provider' } } },
+    { 'x: String, content: @Composable () -> Unit = {}', {} },
+  }
+
+  it('reads the arguments of a preview', function()
+    for _, case in ipairs(PREVIEWS) do
+      local source = HEAD .. case[1] .. '\n@Composable\nfun A() {}\n'
+      local found = vim.tbl_map(function(preview)
+        return preview.params
+      end, scanner.scan(source, 'Foo.kt'))
+
+      assert.are.same(case[2], found, source)
+    end
+  end)
+
+  it('reads a preview written in brackets', function()
+    local previews = scanner.scan(HEAD .. '@[Preview(name = "bracket") Composable]\nfun A() {}\n', 'Foo.kt')
+
+    assert.are.same({ { name = 'bracket' } }, { previews[1].params })
+  end)
+
+  it('reads the provider of a parameter', function()
+    for _, case in ipairs(PARAMETERS) do
+      local source = HEAD .. '@Preview\n@Composable\nfun A(' .. case[1] .. ') {}\n'
+
+      assert.are.same(case[2], scanner.scan(source, 'Foo.kt')[1].method_params, source)
+    end
   end)
 end)
