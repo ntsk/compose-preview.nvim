@@ -192,6 +192,15 @@ describe('html.build', function()
     assert.is_truthy(page:find('<button type="button" id="copy-log"', 1, true))
   end)
 
+  it('shows the copy button as an icon with a name for screen readers', function()
+    local page = build({}, { log = { 'BUILD SUCCESSFUL' } })
+    local button = page:match('<button type="button" id="copy%-log".-</button>')
+
+    assert.is_truthy(button:find('aria-label="Copy the build log"', 1, true))
+    assert.is_truthy(button:find('<svg', 1, true))
+    assert.is_nil(button:find('>Copy<', 1, true))
+  end)
+
   it('has no copy button without a log', function()
     local page = build({ { name = 'A', ok = true, image_src = 'a.png' } })
 
