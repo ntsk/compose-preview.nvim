@@ -106,12 +106,15 @@ end
 
 -- Anything the plugin reports as an error ends the run. Matching on message
 -- text instead would quietly turn a real failure into a timeout.
-local failure, done
+local failure, warning, done
 vim.notify = function(message, level)
   print(message)
   if level == vim.log.levels.ERROR then
     failure = message
-  elseif message:match('rendered %d+ previews') or message:match('previews failed') then
+  elseif message:match('previews failed') then
+    warning = message
+    done = true
+  elseif message:match('rendered %d+ previews') then
     done = true
   end
 end
@@ -123,7 +126,7 @@ local function run(case)
   -- Each module renders into its own work directory. Starting from an empty
   -- one keeps a previous case's results from being mistaken for this one's.
   vim.fn.delete(work, 'rf')
-  failure, done = nil, nil
+  failure, warning, done = nil, nil, nil
 
   vim.cmd.edit(vim.fs.joinpath(root, case.file))
   preview.open()
@@ -194,6 +197,10 @@ local function run(case)
     if not item.image_path then
       die(('%s: %s produced no image'):format(case.file, item.preview_id))
     end
+  end
+
+  if warning then
+    die(('%s: the plugin reported a failure the renderer did not: %s'):format(case.file, warning))
   end
 
   print(('e2e: %s: %d previews rendered cleanly'):format(case.file, #results.previews))

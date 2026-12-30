@@ -123,6 +123,63 @@ describe('view.items', function()
     assert.are.equal('Dark', view.items(previews, results, 'out')[1].label)
   end)
 
+  it('matches a result whose previewId is the bare method name', function()
+    local previews = { preview('com.example.FooKt.Greeting', {}, 'Greeting') }
+    local results = {
+      previews = {
+        {
+          preview_id = 'com.example.FooKt.Greeting',
+          image_path = 'com/example/FooKt/Greeting_0.png',
+          ok = true,
+        },
+      },
+    }
+
+    local items = view.items(previews, results, 'out')
+
+    assert.are.equal(1, #items)
+    assert.is_true(items[1].ok)
+    assert.are.equal('out/com/example/FooKt/Greeting_0.png', items[1].image_src)
+  end)
+
+  it('matches a bare previewId next to numbered ones on other functions', function()
+    local previews = {
+      preview('com.example.FooKt.G', { name = 'Light' }, 'G'),
+      preview('com.example.FooKt.G', { name = 'Dark' }, 'G'),
+      preview('com.example.FooKt.Bare', {}, 'Bare'),
+    }
+    local results = {
+      previews = {
+        { preview_id = 'com.example.FooKt.Bare', image_path = 'bare.png', ok = true },
+        { preview_id = 'com.example.FooKt.G_0', image_path = 'a.png', ok = true },
+        { preview_id = 'com.example.FooKt.G_1', image_path = 'b.png', ok = true },
+      },
+    }
+
+    local items = view.items(previews, results, 'out')
+
+    assert.are.equal(3, #items)
+    assert.are.equal('out/a.png', items[1].image_src)
+    assert.are.equal('out/b.png', items[2].image_src)
+    assert.are.equal('out/bare.png', items[3].image_src)
+  end)
+
+  it('gives a bare previewId to only one preview', function()
+    local previews = {
+      preview('com.example.FooKt.G', {}, 'G'),
+      preview('com.example.FooKt.G', {}, 'G'),
+    }
+    local results = {
+      previews = { { preview_id = 'com.example.FooKt.G', image_path = 'a.png', ok = true } },
+    }
+
+    local items = view.items(previews, results, 'out')
+
+    assert.are.equal(2, #items)
+    assert.is_true(items[1].ok)
+    assert.is_false(items[2].ok)
+  end)
+
   it('treats a preview with no matching result as failed', function()
     local previews = { preview('com.example.FooKt.Greeting', {}, 'Greeting') }
     local items = view.items(previews, { previews = {} }, 'out')
