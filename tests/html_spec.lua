@@ -186,6 +186,18 @@ describe('html.build', function()
     assert.is_nil(page:find('id="failures"', 1, true))
   end)
 
+  it('puts a button next to the log to copy it', function()
+    local page = build({}, { log = { 'BUILD SUCCESSFUL' } })
+
+    assert.is_truthy(page:find('<button type="button" id="copy-log"', 1, true))
+  end)
+
+  it('has no copy button without a log', function()
+    local page = build({ { name = 'A', ok = true, image_src = 'a.png' } })
+
+    assert.is_nil(page:find('<button type="button" id="copy-log"', 1, true))
+  end)
+
   it('keeps the log folded away when every preview rendered', function()
     local page = build({ { name = 'A', ok = true, image_src = 'a.png' } }, { log = { 'BUILD SUCCESSFUL in 3s' } })
 
