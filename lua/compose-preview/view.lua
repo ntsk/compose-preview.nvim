@@ -23,7 +23,12 @@ function M.items(previews, results, output_dir_name)
 
   for index, preview in ipairs(previews) do
     local label = (preview.params or {}).name or preview.name
-    local matched = grouped[ids[index]] or { MISSING }
+    local matched = grouped[ids[index]]
+
+    if not matched then
+      matched = grouped[preview.method_fqn] or { MISSING }
+      grouped[preview.method_fqn] = nil
+    end
 
     for position, result in ipairs(matched) do
       local ok = result.ok == true and result.image_path ~= nil
