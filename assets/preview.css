@@ -1,4 +1,5 @@
 :root {
+  color-scheme: light dark;
   --bg: #ffffff;
   --fg: #1f2328;
   --muted: #656d76;
@@ -102,12 +103,11 @@ h1 { font-size: 18px; margin: 0; font-weight: 600; }
   animation: shimmer 1.4s ease-in-out infinite;
 }
 .card.loading .card-body { background-image: none; }
-.log { margin-bottom: 24px; }
-.log-box { position: relative; }
+.log { position: relative; margin-bottom: 24px; }
 .copy {
   position: absolute;
-  top: 8px;
-  right: 8px;
+  top: -5px;
+  right: 0;
   display: flex;
   padding: 6px;
   border: 1px solid var(--border);
